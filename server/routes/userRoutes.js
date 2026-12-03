@@ -2,7 +2,6 @@ const express = require('express');
 const router = express.Router();
 const userController = require('../controllers/userController');
 const { protectUser } = require('../middleware/userMiddleware');
-const Pickup = require('../models/Pickup');
 
 // Public routes
 router.post('/signup', userController.signup);
@@ -12,7 +11,13 @@ router.post('/login', userController.login);
 router.use(protectUser);
 router.post('/schedule-pickup', userController.schedulePickup);
 router.get('/pickups', userController.getPickups);
+router.put('/pickups/:id/cancel', userController.cancelPickup);
 router.get('/statistics', userController.getStatistics);
+
+// Address routes
+router.get('/addresses', userController.getAddresses);
+router.post('/addresses', userController.addAddress);
+router.delete('/addresses/:addressId', userController.deleteAddress);
 
 // Profile routes
 router.get('/profile', userController.getProfile);

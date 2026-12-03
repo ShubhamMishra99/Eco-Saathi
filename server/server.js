@@ -2,50 +2,52 @@ const express = require('express');
 const mongoose = require('mongoose');
 const dotenv = require('dotenv');
 const cors = require('cors');
-const http = require('http'); // <-- Required for socket.io
-const { Server } = require('socket.io'); // <-- Import socket.io
+const http = require('http');
+const { Server } = require('socket.io');
+
 const userRoutes = require('./routes/userRoutes');
 const riderRoutes = require('./routes/riderRoutes');
-const { setSocketInstance } = require('./controllers/userController'); // <-- Import socket handler
+const notificationRoutes = require('./routes/notificationRoutes');
+const { initSocket } = require('./socket/socketManager');
 
 dotenv.config();
 const app = express();
-const server = http.createServer(app); // <-- Create HTTP server
+const server = http.createServer(app);
 
-// Setup Socket.io
 const io = new Server(server, {
   cors: {
-    origin: '*',
-    methods: ['GET', 'POST']
-  }
+    origin: process.env.CLIENT_URL || '*',
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+  },
 });
 
-// Pass io instance to controller
-setSocketInstance(io);
+initSocket(io);
+app.set('io', io);
 
 // Middleware
 app.use(cors());
 app.use(express.json());
 
+// Health check
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
 // Routes
 app.use('/api/users', userRoutes);
 app.use('/api/riders', riderRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // MongoDB connection
-mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/easyscrap', {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-}).then(() => {
-  console.log('MongoDB connected');
-}).catch((err) => {
-  console.error('MongoDB connection error:', err);
-});
+const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/ecosaathi';
+mongoose
+  .connect(mongoUri)
+  .then(() => {
+    console.log('MongoDB connected');
+  })
+  .catch((err) => {
+    console.error('MongoDB connection error:', err);
+  });
 
-// Socket.io connection listener (optional, for logging)
-io.on('connection', (socket) => {
-  console.log('Rider client connected:', socket.id);
-});
-
-// Start server
 const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => console.log(`Server running on port ${PORT}`));
