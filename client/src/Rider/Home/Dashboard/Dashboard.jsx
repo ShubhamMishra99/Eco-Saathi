@@ -1,291 +1,154 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState } from 'react';
 import { usePickup } from '../../../components/context/PickupContext';
+import {
+  RIDER_NEXT_STATUS,
+  getStatusMeta,
+  normalizeStatus,
+} from '../../../config/api';
+import PickupStatusTracker from '../../../components/PickupStatusTracker/PickupStatusTracker';
 import './Dashboard.css';
 
-const API_BASE_URL = 'https://eco-saathi-2.onrender.com';
+const ACTIVE_LIST = [
+  'ACCEPTED',
+  'ARRIVING',
+  'ARRIVED',
+  'PICKUP_IN_PROGRESS',
+  'COLLECTED',
+  'DELIVERED_TO_RECYCLING_CENTER',
+];
 
 const Dashboard = () => {
-  const navigate = useNavigate();
-  const [isAvailable, setIsAvailable] = useState(true);
-  const [dashboardData, setDashboardData] = useState({
-    todayEarnings: 0.00,
-    pendingPickups: 0,
-    completedToday: 0,
-    totalEarnings: 0.00,
-    totalPickups: 0,
-    completedPickups: 0,
-    rewardPoints: 0,
-    recentOrders: []
-  });
-  const [error, setError] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [completionData, setCompletionData] = useState({
-    actualQuantity: '',
-    notes: ''
-  });
-
-  const { 
+  const {
     livePickups,
-    setIsAvailable: setPickupAvailable,
-    currentPickup,
-    showNotificationModal,
-    setShowNotificationModal,
+    orders,
+    statistics,
+    isAvailable,
+    toggleAvailability,
     handleAcceptPickup,
     handleDeclinePickup,
+    updatePickupStatus,
     handleCompletePickup,
-    isLoading: isPickupLoading,
-    error: pickupError,
+    isLoading,
+    processingPickupId,
+    error,
+    setError,
     showCompletionModal,
     setShowCompletionModal,
     selectedPickup,
-    setSelectedPickup
+    setSelectedPickup,
+    isConnected,
   } = usePickup();
 
-  const getAuthHeaders = () => {
-    const token = localStorage.getItem('riderToken');
-    return {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`
-    };
-  };
+  const [completionData, setCompletionData] = useState({
+    actualQuantity: '',
+    notes: '',
+  });
 
-  const handleAuthError = () => {
-    localStorage.removeItem('riderToken');
-    navigate('/login');
-  };
+  const activeOrders = orders.filter((o) =>
+    ACTIVE_LIST.includes(normalizeStatus(o.status))
+  );
+  const completedOrders = orders.filter(
+    (o) => normalizeStatus(o.status) === 'COMPLETED'
+  );
 
-  const handleAvailabilityToggle = () => {
-    const newAvailability = !isAvailable;
-    setIsAvailable(newAvailability);
-    setPickupAvailable(newAvailability);
-  };
-
-  const handleCompleteClick = (order) => {
-    // Make sure we have the pickup data
-    if (!order.pickup) {
-      setError('Pickup data not found');
-      return;
-    }
-    
+  const handleOpenCompleteModal = (order) => {
     setSelectedPickup(order);
-    setCompletionData({
-      actualQuantity: '',
-      notes: ''
-    });
+    setCompletionData({ actualQuantity: '', notes: '' });
+    setError(null);
     setShowCompletionModal(true);
   };
 
   const handleCompletionSubmit = async (e) => {
     e.preventDefault();
-    try {
-      // Check if pickup is already completed
-      if (selectedPickup.pickup.status === 'completed') {
-        setError('This pickup has already been completed');
-        return;
-      }
-
-      // Validate actual quantity is a number
-      const actualQuantity = parseFloat(completionData.actualQuantity);
-      if (isNaN(actualQuantity) || actualQuantity <= 0) {
-        setError('Please enter a valid number for actual quantity');
-        return;
-      }
-
-      await handleCompletePickup(selectedPickup, {
-        ...completionData,
-        actualQuantity: actualQuantity
-      });
-      // Refresh dashboard data after completion
-      fetchDashboardData();
-    } catch (error) {
-      setError(error.message);
+    const weight = parseFloat(completionData.actualQuantity);
+    if (isNaN(weight) || weight <= 0) {
+      setError('Please enter a valid positive weight in kg');
+      return;
     }
+    await handleCompletePickup(selectedPickup, {
+      actualQuantity: weight,
+      notes: completionData.notes,
+    });
   };
 
-  const handleQuantityChange = (e) => {
-    const value = e.target.value;
-    // Allow only numbers and decimal point
-    if (value === '' || /^\d*\.?\d*$/.test(value)) {
-      setCompletionData(prev => ({
-        ...prev,
-        actualQuantity: value
-      }));
+  const handleLifecycleAdvance = async (order) => {
+    const status = normalizeStatus(order.status);
+    const nextInfo = RIDER_NEXT_STATUS[status];
+    if (!nextInfo) return;
+
+    if (nextInfo.next === 'COMPLETED') {
+      handleOpenCompleteModal(order);
+      return;
     }
+
+    const pickupId = order.pickup?._id || order.pickup;
+    await updatePickupStatus(pickupId, nextInfo.next);
   };
-
-  const fetchDashboardData = async () => {
-    try {
-      setIsLoading(true);
-      const token = localStorage.getItem('riderToken');
-      if (!token) {
-        handleAuthError();
-        return;
-      }
-
-      // First try to fetch orders
-      const ordersResponse = await fetch(`${API_BASE_URL}/api/riders/orders`, {
-        headers: getAuthHeaders()
-      });
-
-      if (ordersResponse.status === 401) {
-        handleAuthError();
-        return;
-      }
-
-      if (!ordersResponse.ok) {
-        const errorData = await ordersResponse.json().catch(() => ({ message: 'Failed to fetch orders' }));
-        throw new Error(errorData.message);
-      }
-
-      const orders = await ordersResponse.json();
-      setDashboardData(prev => ({
-        ...prev,
-        recentOrders: orders
-      }));
-
-      // Then try to fetch statistics
-      try {
-        const statsResponse = await fetch(`${API_BASE_URL}/api/riders/statistics`, {
-          headers: getAuthHeaders()
-        });
-
-        if (statsResponse.ok) {
-          const stats = await statsResponse.json();
-          setDashboardData(prev => ({
-            ...prev,
-            totalPickups: stats.totalPickups || 0,
-            completedPickups: stats.completedPickups || 0,
-            pendingPickups: stats.pendingPickups || 0,
-            rewardPoints: stats.rewardPoints || 0,
-            todayEarnings: stats.todayEarnings || 0,
-            completedToday: stats.completedToday || 0,
-            totalEarnings: stats.totalEarnings || 0
-          }));
-        } else {
-          console.error('Failed to fetch statistics:', statsResponse.status);
-        }
-      } catch (statsError) {
-        console.error('Error fetching statistics:', statsError);
-        // Don't throw here, we still want to show orders even if stats fail
-      }
-    } catch (error) {
-      console.error('Error fetching dashboard data:', error);
-      setError(error.message);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchDashboardData();
-  }, [navigate]);
 
   return (
     <div className="dashboard-content">
-      {/* Notification Modal */}
-      {showNotificationModal && currentPickup && (
-        <div className="notification-modal-overlay">
-          <div className="notification-modal">
-            <div className="notification-header">
-              <h3>🚨 New Pickup Request</h3>
-            </div>
-            <div className="notification-body">
-              <div className="pickup-details">
-                <p><strong>Scrap Type:</strong> {currentPickup.scrapType}</p>
-                <p><strong>Quantity:</strong> {currentPickup.quantity}</p>
-                <p><strong>Address:</strong> {currentPickup.address}</p>
-                <p><strong>Preferred Date:</strong> {new Date(currentPickup.preferredDate).toLocaleDateString()}</p>
-                <p><strong>Preferred Time:</strong> {currentPickup.preferredTime}</p>
-                {currentPickup.notes && (
-                  <p><strong>Notes:</strong> {currentPickup.notes}</p>
-                )}
-              </div>
-              {(error || pickupError) && (
-                <div className="error-message">
-                  {error || pickupError}
-                </div>
-              )}
-              <div className="notification-actions">
-                <button 
-                  className="decline-btn" 
-                  onClick={handleDeclinePickup}
-                  disabled={isPickupLoading}
-                >
-                  {isPickupLoading ? 'Declining...' : 'Decline'}
-                </button>
-                <button 
-                  className="accept-btn" 
-                  onClick={handleAcceptPickup}
-                  disabled={isPickupLoading}
-                >
-                  {isPickupLoading ? 'Accepting...' : 'Accept'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Completion Modal */}
-      {showCompletionModal && selectedPickup && selectedPickup.pickup && (
+      {showCompletionModal && selectedPickup && (
         <div className="notification-modal-overlay">
           <div className="notification-modal">
             <div className="notification-header">
-              <h3>✅ Complete Pickup</h3>
+              <h3>✅ Complete & Settle Pickup</h3>
             </div>
             <div className="notification-body">
               <form onSubmit={handleCompletionSubmit}>
                 <div className="pickup-details">
-                  <p><strong>Scrap Type:</strong> {selectedPickup.pickup.scrapType}</p>
-                  <p><strong>Expected Quantity:</strong> {selectedPickup.pickup.quantity}</p>
+                  <p>
+                    <strong>Category:</strong> {selectedPickup.scrapType}
+                  </p>
+                  <p>
+                    <strong>Estimated Quantity:</strong> {selectedPickup.quantity}
+                  </p>
                   <div className="form-group">
-                    <label htmlFor="actualQuantity">Actual Quantity (kg):</label>
+                    <label htmlFor="actualQuantity">Actual Collected Weight (kg) *</label>
                     <input
-                      type="text"
+                      type="number"
+                      step="0.1"
+                      min="0.1"
                       id="actualQuantity"
                       value={completionData.actualQuantity}
-                      onChange={handleQuantityChange}
-                      placeholder="Enter weight in kg"
-                      pattern="\d*\.?\d*"
-                      title="Please enter a valid number"
+                      onChange={(e) =>
+                        setCompletionData((prev) => ({
+                          ...prev,
+                          actualQuantity: e.target.value,
+                        }))
+                      }
+                      placeholder="e.g., 12.5"
                       required
                     />
-                    <small className="form-help">Enter the actual weight in kilograms (e.g., 5.5)</small>
                   </div>
                   <div className="form-group">
-                    <label htmlFor="notes">Additional Notes:</label>
+                    <label htmlFor="completionNotes">Recycling Center Notes</label>
                     <textarea
-                      id="notes"
+                      id="completionNotes"
                       value={completionData.notes}
-                      onChange={(e) => setCompletionData(prev => ({
-                        ...prev,
-                        notes: e.target.value
-                      }))}
+                      onChange={(e) =>
+                        setCompletionData((prev) => ({
+                          ...prev,
+                          notes: e.target.value,
+                        }))
+                      }
                       rows={3}
+                      placeholder="Optional delivery or material quality notes"
                     />
                   </div>
                 </div>
-                {(error || pickupError) && (
-                  <div className="error-message">
-                    {error || pickupError}
-                  </div>
-                )}
+                {error && <div className="error-message">{error}</div>}
                 <div className="notification-actions">
-                  <button 
+                  <button
                     type="button"
-                    className="decline-btn" 
+                    className="decline-btn"
                     onClick={() => setShowCompletionModal(false)}
-                    disabled={isPickupLoading}
+                    disabled={isLoading}
                   >
                     Cancel
                   </button>
-                  <button 
-                    type="submit"
-                    className="accept-btn"
-                    disabled={isPickupLoading || selectedPickup.pickup.status === 'completed'}
-                  >
-                    {isPickupLoading ? 'Completing...' : 'Complete Pickup'}
+                  <button type="submit" className="accept-btn" disabled={isLoading}>
+                    {isLoading ? 'Completing...' : 'Confirm Completion'}
                   </button>
                 </div>
               </form>
@@ -294,139 +157,297 @@ const Dashboard = () => {
         </div>
       )}
 
-      {/* 🟢 Availability */}
-      <div className="status-card">
-        <h2>Current Status</h2>
-        <div className="status-content">
-          <div className="status-item">
-            <span className="status-label">Available for Pickup</span>
-            <label className="switch">
-              <input 
-                type="checkbox" 
-                checked={isAvailable}
-                onChange={handleAvailabilityToggle}
-              />
-              <span className="slider round"></span>
-            </label>
+      {/* Availability & Connection Status Header */}
+      <div className="status-card rider-hero-bar">
+        <div>
+          <div className="eco-live-indicator rider-conn-pill">
+            <span className={`live-dot ${isConnected ? 'online' : 'offline'}`} />
+            {isConnected ? 'Real-Time Dispatch Connected' : 'Reconnecting...'}
           </div>
+          <h2>Rider Dispatch Console</h2>
+        </div>
+        <div className="status-item">
+          <span className={`avail-text ${isAvailable ? 'is-on' : 'is-off'}`}>
+            {isAvailable ? 'Online • Accepting Requests' : 'Offline • Paused'}
+          </span>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={isAvailable}
+              onChange={toggleAvailability}
+            />
+            <span className="slider round" />
+          </label>
         </div>
       </div>
 
-      {/* 🔴 Real-Time Pickup Requests */}
-      {livePickups.length > 0 && (
-        <div className="live-pickups">
-          <h2>🚨 New Pickup Requests</h2>
-          <ul>
-            {livePickups.map((pickup) => (
-              <li key={pickup._id} className="pickup-alert">
-                <strong>{pickup.scrapType}</strong> - {pickup.quantity}<br />
-                <em>{pickup.address}</em><br />
-                {new Date(pickup.preferredDate).toLocaleDateString()} @ {pickup.preferredTime}
-              </li>
-            ))}
-          </ul>
+      {/* Prominent Incoming Pickup Requests */}
+      <section className="incoming-requests-section">
+        <div className="section-header">
+          <h2>
+            <i className="fas fa-bell" /> Incoming Pickup Requests
+            {livePickups.length > 0 && (
+              <span className="count-badge">{livePickups.length}</span>
+            )}
+          </h2>
         </div>
-      )}
 
-      {/* 🔢 Statistics */}
+        {livePickups.length === 0 ? (
+          <div className="empty-incoming-card">
+            <i className="fas fa-radar" />
+            <p>
+              {isAvailable
+                ? 'No pending pickup requests right now. New requests will appear here instantly.'
+                : 'You are currently offline. Toggle availability above to receive new requests.'}
+            </p>
+          </div>
+        ) : (
+          <div className="incoming-cards-grid">
+            {livePickups.map((pickup) => {
+              const busy = processingPickupId === pickup._id;
+              return (
+                <div key={pickup._id} className="incoming-request-card">
+                  <div className="incoming-card__top">
+                    <span className="eco-status-pill eco-status-pill--amber">
+                      <i className="fas fa-clock" /> Pending Request
+                    </span>
+                    <span className="incoming-card__time">
+                      {new Date(pickup.createdAt).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                  </div>
+
+                  <h3 className="incoming-card__title">
+                    {pickup.scrapType} • {pickup.quantity}
+                  </h3>
+
+                  <div className="incoming-card__details">
+                    <div>
+                      <i className="fas fa-user" />
+                      <span>{pickup.user?.name || 'Customer'}</span>
+                    </div>
+                    <div>
+                      <i className="fas fa-map-marker-alt" />
+                      <span>{pickup.address}</span>
+                    </div>
+                    <div>
+                      <i className="fas fa-calendar-alt" />
+                      <span>
+                        {new Date(pickup.preferredDate).toLocaleDateString()} •{' '}
+                        {pickup.preferredTime}
+                      </span>
+                    </div>
+                    {pickup.notes && (
+                      <div>
+                        <i className="fas fa-sticky-note" />
+                        <span>{pickup.notes}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="incoming-card__actions">
+                    <button
+                      type="button"
+                      className="accept-btn"
+                      disabled={busy}
+                      onClick={() => handleAcceptPickup(pickup._id)}
+                    >
+                      <i className={`fas ${busy ? 'fa-spinner fa-spin' : 'fa-check'}`} />
+                      Accept
+                    </button>
+                    <button
+                      type="button"
+                      className="decline-btn"
+                      disabled={busy}
+                      onClick={() => handleDeclinePickup(pickup._id)}
+                    >
+                      <i className="fas fa-times" />
+                      Reject
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Active Pickups with Lifecycle Stepper & Action Buttons */}
+      <section className="active-orders-section">
+        <div className="section-header">
+          <h2>
+            <i className="fas fa-truck-loading" /> Active Pickups ({activeOrders.length})
+          </h2>
+        </div>
+
+        {activeOrders.length === 0 ? (
+          <div className="no-orders">
+            <i className="fas fa-box-open" />
+            <p>No active pickups assigned. Accept an incoming request to get started.</p>
+          </div>
+        ) : (
+          <div className="active-orders-grid">
+            {activeOrders.map((order) => {
+              const status = normalizeStatus(order.status);
+              const meta = getStatusMeta(status);
+              const nextAction = RIDER_NEXT_STATUS[status];
+              const pickupId = order.pickup?._id || order.pickup;
+              const busy = processingPickupId === pickupId;
+
+              return (
+                <div key={order._id} className="active-order-card">
+                  <div className="active-order-card__top">
+                    <div>
+                      <span className="pickup-id-tag">
+                        Order #{order._id.slice(-6).toUpperCase()}
+                      </span>
+                      <h3>
+                        {order.scrapType} • {order.quantity}
+                      </h3>
+                    </div>
+                    <span className={`eco-status-pill eco-status-pill--${meta.color}`}>
+                      <i className={`fas ${meta.icon}`} />
+                      {meta.label}
+                    </span>
+                  </div>
+
+                  <PickupStatusTracker status={status} />
+
+                  <div className="active-order-card__meta">
+                    <div>
+                      <i className="fas fa-user" />
+                      <span>
+                        {order.user?.name || 'Customer'} ({order.user?.phone || 'N/A'})
+                      </span>
+                    </div>
+                    <div>
+                      <i className="fas fa-map-marker-alt" />
+                      <span>{order.address}</span>
+                    </div>
+                    <div>
+                      <i className="fas fa-calendar" />
+                      <span>
+                        {new Date(order.preferredDate).toLocaleDateString()} • {order.preferredTime}
+                      </span>
+                    </div>
+                  </div>
+
+                  {nextAction && (
+                    <div className="active-order-card__actions">
+                      <button
+                        type="button"
+                        className="lifecycle-advance-btn"
+                        disabled={busy}
+                        onClick={() => handleLifecycleAdvance(order)}
+                      >
+                        <i className={`fas ${busy ? 'fa-spinner fa-spin' : nextAction.icon}`} />
+                        {nextAction.label}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Statistics & Earnings */}
       <div className="stats-grid">
         <div className="stat-card">
           <div className="stat-icon">📦</div>
           <div className="stat-content">
             <h3>Total Pickups</h3>
-            <p className="stat-value">{dashboardData.totalPickups}</p>
+            <p className="stat-value">{statistics.totalPickups}</p>
           </div>
         </div>
-
         <div className="stat-card">
-          <div className="stat-icon">⏳</div>
+          <div className="stat-icon">🚚</div>
           <div className="stat-content">
-            <h3>Pending Requests</h3>
-            <p className="stat-value">{dashboardData.pendingPickups}</p>
+            <h3>Active Pickups</h3>
+            <p className="stat-value">{activeOrders.length}</p>
           </div>
         </div>
-
         <div className="stat-card">
           <div className="stat-icon">✅</div>
           <div className="stat-content">
             <h3>Completed</h3>
-            <p className="stat-value">{dashboardData.completedPickups}</p>
+            <p className="stat-value">{statistics.completedPickups}</p>
           </div>
         </div>
-
         <div className="stat-card">
           <div className="stat-icon">⭐</div>
           <div className="stat-content">
             <h3>Reward Points</h3>
-            <p className="stat-value">{dashboardData.rewardPoints}</p>
+            <p className="stat-value">{statistics.rewardPoints}</p>
           </div>
         </div>
       </div>
 
-      {/* 🔢 Earnings Metrics */}
       <div className="dashboard-grid">
         <div className="dashboard-card">
-          <div className="card-icon"><i className="fas fa-rupee-sign"></i></div>
+          <div className="card-icon">
+            <i className="fas fa-rupee-sign" />
+          </div>
           <div className="card-content">
             <h3>Today's Earnings</h3>
-            <p className="amount">₹{dashboardData.todayEarnings.toFixed(2)}</p>
+            <p className="amount">₹{(statistics.todayEarnings || 0).toFixed(2)}</p>
           </div>
         </div>
         <div className="dashboard-card">
-          <div className="card-icon"><i className="fas fa-clock"></i></div>
+          <div className="card-icon">
+            <i className="fas fa-check-double" />
+          </div>
           <div className="card-content">
             <h3>Completed Today</h3>
-            <p className="count">{dashboardData.completedToday}</p>
+            <p className="count">{statistics.completedToday || 0}</p>
           </div>
         </div>
         <div className="dashboard-card">
-          <div className="card-icon"><i className="fas fa-wallet"></i></div>
+          <div className="card-icon">
+            <i className="fas fa-wallet" />
+          </div>
           <div className="card-content">
             <h3>Total Earnings</h3>
-            <p className="amount">₹{dashboardData.totalEarnings.toFixed(2)}</p>
+            <p className="amount">₹{(statistics.totalEarnings || 0).toFixed(2)}</p>
           </div>
         </div>
       </div>
 
-      {/* 📦 Recent Orders */}
-      <div className="recent-orders">
-        <div className="section-header">
-          <h2>Recent Orders</h2>
-          <button className="view-all-button">
-            View All <i className="fas fa-arrow-right"></i>
-          </button>
-        </div>
-        <div className="orders-list">
-          {dashboardData.recentOrders.length > 0 ? (
-            dashboardData.recentOrders.map((order) => (
+      {/* Recent Completed Pickups */}
+      {completedOrders.length > 0 && (
+        <div className="recent-orders">
+          <div className="section-header">
+            <h2>Recent Completed Pickups</h2>
+          </div>
+          <div className="orders-list">
+            {completedOrders.slice(0, 5).map((order) => (
               <div key={order._id} className="order-card">
                 <div className="order-info">
-                  <h3>Order #{order._id}</h3>
+                  <h3>
+                    Order #{order._id.slice(-6).toUpperCase()} • {order.scrapType}
+                  </h3>
                   <p className="order-address">{order.address}</p>
-                  <p className="order-time">{new Date(order.createdAt).toLocaleString()}</p>
+                  <p className="order-time">
+                    Weight: {order.actualWeight || 0} kg •{' '}
+                    {new Date(order.updatedAt || order.createdAt).toLocaleString()}
+                  </p>
                 </div>
                 <div className="order-status">
-                  <span className={`status-badge ${order.status.toLowerCase()}`}>{order.status}</span>
-                  <p className="order-amount">₹{order.amount ? order.amount.toFixed(2) : '0.00'}</p>
-                  {order.status === 'accepted' && (
-                    <button 
-                      className="complete-btn"
-                      onClick={() => handleCompleteClick(order)}
-                    >
-                      Complete Pickup
-                    </button>
-                  )}
+                  <span className="eco-status-pill eco-status-pill--green">
+                    <i className="fas fa-check-double" /> Completed
+                  </span>
+                  <p className="order-amount">
+                    Fee: ₹{(order.riderFee || 20).toFixed(2)}
+                  </p>
                 </div>
               </div>
-            ))
-          ) : (
-            <div className="no-orders">
-              <i className="fas fa-box-open"></i>
-              <p>No recent orders</p>
-            </div>
-          )}
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

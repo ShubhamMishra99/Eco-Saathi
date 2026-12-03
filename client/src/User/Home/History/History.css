@@ -343,3 +343,43 @@
   color: #95a5a6;
   font-size: 0.9rem;
 } 
+
+.history-item.is-highlighted {
+  border: 2px solid #16a34a;
+  box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.15);
+}
+
+.status-timeline-details {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--eco-border);
+  font-size: 0.84rem;
+}
+
+.status-timeline-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #16a34a;
+}
+
+.status-timeline-list {
+  list-style: none;
+  padding: 8px 0 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.status-timeline-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  color: var(--eco-text-muted);
+}
+
+.history-item-actions {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-end;
+}

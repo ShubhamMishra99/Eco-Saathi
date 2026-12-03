@@ -384,3 +384,216 @@
 .dark-theme .commitment-item i {
   color: #2ecc71;
 } 
+
+/* === Eco-Saathi Redesign Enhancements === */
+.eco-hero-card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 28px !important;
+  border-radius: 16px !important;
+  background: linear-gradient(135deg, #15803d 0%, #16a34a 60%, #22c55e 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 12px 28px rgba(22, 163, 74, 0.22);
+}
+
+.eco-hero-card h2,
+.eco-hero-card p {
+  color: #ffffff !important;
+  margin: 0;
+}
+
+.eco-hero-card p {
+  opacity: 0.92;
+  margin-top: 6px;
+}
+
+.eco-live-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.18);
+  padding: 4px 12px;
+  border-radius: 999px;
+  margin-bottom: 10px;
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.live-dot.online {
+  background: #86efac;
+  box-shadow: 0 0 0 3px rgba(134, 239, 172, 0.35);
+}
+.live-dot.offline {
+  background: #fca5a5;
+}
+
+.eco-schedule-cta {
+  background: #ffffff !important;
+  color: #15803d !important;
+  font-weight: 700 !important;
+  padding: 13px 24px !important;
+  border-radius: 12px !important;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14);
+}
+
+.eco-schedule-cta:hover {
+  transform: translateY(-1px);
+}
+
+.action-button.secondary {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  padding: 12px 18px;
+  border-radius: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.active-tracking-section {
+  margin: 28px 0;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.section-header h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.link-btn {
+  background: transparent;
+  border: none;
+  color: #16a34a;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.empty-tracking-card {
+  background: var(--eco-surface);
+  border: 1px dashed var(--eco-border);
+  border-radius: 14px;
+  padding: 36px 20px;
+  text-align: center;
+}
+
+.empty-tracking-card i {
+  font-size: 2.2rem;
+  color: #16a34a;
+  margin-bottom: 10px;
+}
+
+.active-pickups-list {
+  display: grid;
+  gap: 16px;
+}
+
+.live-track-card {
+  background: var(--eco-surface);
+  border: 1px solid var(--eco-border);
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: var(--eco-shadow);
+}
+
+.live-track-card__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.live-track-card__top h4 {
+  margin: 4px 0 0;
+  font-size: 1.05rem;
+  text-transform: capitalize;
+}
+
+.pickup-id-tag {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #64748b;
+  background: #f1f5f9;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.dark-theme .pickup-id-tag {
+  background: #334155;
+  color: #cbd5e1;
+}
+
+.live-track-card__meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--eco-border);
+  font-size: 0.88rem;
+  color: var(--eco-text-muted);
+}
+
+.live-track-card__meta > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.assigned-rider-chip {
+  color: #1d4ed8;
+  font-weight: 500;
+}
+
+.searching-rider-chip {
+  color: #d97706;
+  font-weight: 500;
+}
+
+.live-track-card__actions {
+  margin-top: 14px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cancel-pickup-btn {
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.84rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cancel-pickup-btn:hover:not(:disabled) {
+  background: #fecaca;
+}
