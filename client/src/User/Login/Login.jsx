@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { API_BASE_URL } from '../../config/api';
+import { useUserSocket } from '../../components/context/UserSocketContext';
 import './Login.css';
 
 const Login = () => {
   const navigate = useNavigate();
+  const { connectUserSocket, fetchUserData } = useUserSocket();
   const [isLogin, setIsLogin] = useState(true);
   const [formData, setFormData] = useState({
     email: '',
     password: '',
     name: '',
-    phone: ''
+    phone: '',
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -17,28 +20,37 @@ const Login = () => {
   const handleChange = (e) => {
     setFormData({
       ...formData,
-      [e.target.name]: e.target.value
+      [e.target.name]: e.target.value,
     });
+  };
+
+  const handleAuthSuccess = (data) => {
+    localStorage.setItem('userToken', data.token);
+    if (data.user) {
+      localStorage.setItem('userInfo', JSON.stringify(data.user));
+    }
+    connectUserSocket();
+    fetchUserData();
+    navigate('/user/dashboard');
   };
 
   const handleSignup = async () => {
     setLoading(true);
     setError('');
     try {
-      const response = await fetch('https://eco-saathi-2.onrender.com/api/users/signup', {
+      const response = await fetch(`${API_BASE_URL}/api/users/signup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
+        body: JSON.stringify(formData),
       });
 
       const data = await response.json();
-      if (response.ok) {
-        localStorage.setItem('userToken', data.token);
-        navigate('/user/dashboard');
+      if (response.ok && data.token) {
+        handleAuthSuccess(data);
       } else {
         setError(data.message || 'Signup failed');
       }
-    } catch (error) {
+    } catch {
       setError('Signup failed. Please try again.');
     }
     setLoading(false);
@@ -49,31 +61,28 @@ const Login = () => {
     setError('');
 
     if (isLogin) {
-      // Login flow
       setLoading(true);
       try {
-        const response = await fetch('https://eco-saathi-2.onrender.com/api/users/login', {
+        const response = await fetch(`${API_BASE_URL}/api/users/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             email: formData.email,
-            password: formData.password
-          })
+            password: formData.password,
+          }),
         });
 
         const data = await response.json();
-        if (response.ok) {
-          localStorage.setItem('userToken', data.token);
-          navigate('/user/dashboard');
+        if (response.ok && data.token) {
+          handleAuthSuccess(data);
         } else {
           setError(data.message || 'Login failed');
         }
-      } catch (error) {
+      } catch {
         setError('Login failed. Please try again.');
       }
       setLoading(false);
     } else {
-      // Direct signup without OTP
       await handleSignup();
     }
   };
@@ -83,8 +92,8 @@ const Login = () => {
       <div className="login-box">
         <h1>{isLogin ? 'Welcome Back!' : 'Create Account'}</h1>
         <p className="subtitle">
-          {isLogin 
-            ? 'Please enter your details to sign in' 
+          {isLogin
+            ? 'Please enter your details to sign in'
             : 'Please fill in your details to create an account'}
         </p>
 
@@ -146,38 +155,30 @@ const Login = () => {
 
           {error && <p className="error-message">{error}</p>}
 
-          {isLogin && (
-            <div className="forgot-password">
-              <a href="#">Forgot password?</a>
-            </div>
-          )}
-
           <button type="submit" className="submit-button" disabled={loading}>
             {loading ? (
               <>
-                <i className="fas fa-spinner fa-spin"></i>
+                <i className="fas fa-spinner fa-spin" />
                 {isLogin ? 'Signing In...' : 'Creating Account...'}
               </>
+            ) : isLogin ? (
+              'Sign In'
             ) : (
-              isLogin ? 'Sign In' : 'Create Account'
+              'Create Account'
             )}
           </button>
         </form>
 
         <div className="toggle-form">
           <p>
-            {isLogin ? "Don't have an account?" : "Already have an account?"}
-            <button 
+            {isLogin ? "Don't have an account?" : 'Already have an account?'}
+            <button
+              type="button"
               className="toggle-button"
               onClick={() => {
                 setIsLogin(!isLogin);
                 setError('');
-                setFormData({
-                  email: '',
-                  password: '',
-                  name: '',
-                  phone: ''
-                });
+                setFormData({ email: '', password: '', name: '', phone: '' });
               }}
             >
               {isLogin ? 'Sign Up' : 'Sign In'}

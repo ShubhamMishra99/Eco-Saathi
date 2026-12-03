@@ -1,0 +1,97 @@
+.eco-toast-container {
+  position: fixed;
+  top: 76px;
+  right: 20px;
+  z-index: 2200;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 360px;
+  width: calc(100vw - 32px);
+  pointer-events: none;
+}
+
+.eco-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #1e293b;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+  border-left: 4px solid #2563eb;
+  animation: ecoToastIn 0.25s ease-out;
+}
+
+.eco-toast--success {
+  border-left-color: #16a34a;
+}
+.eco-toast--success .eco-toast__icon {
+  color: #16a34a;
+}
+
+.eco-toast--warning {
+  border-left-color: #d97706;
+}
+.eco-toast--warning .eco-toast__icon {
+  color: #d97706;
+}
+
+.eco-toast--error {
+  border-left-color: #dc2626;
+}
+.eco-toast--error .eco-toast__icon {
+  color: #dc2626;
+}
+
+.eco-toast--info .eco-toast__icon {
+  color: #2563eb;
+}
+
+.eco-toast__icon {
+  font-size: 1.15rem;
+  margin-top: 2px;
+}
+
+.eco-toast__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.eco-toast__title {
+  font-weight: 700;
+  font-size: 0.9rem;
+  margin-bottom: 2px;
+}
+
+.eco-toast__msg {
+  font-size: 0.84rem;
+  color: #475569;
+  line-height: 1.4;
+}
+
+.eco-toast__close {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 2px 4px;
+  font-size: 0.9rem;
+}
+
+.eco-toast__close:hover {
+  color: #334155;
+}
+
+@keyframes ecoToastIn {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}

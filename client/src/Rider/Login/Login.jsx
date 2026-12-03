@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { API_BASE_URL } from '../../config/api';
+import { usePickup } from '../../components/context/PickupContext';
 import './Login.css';
 
 const Login = () => {
   const navigate = useNavigate();
+  const { connectRiderSocket, fetchRiderData } = usePickup();
   const [isLogin, setIsLogin] = useState(true);
   const [formData, setFormData] = useState({
     email: '',
@@ -12,7 +15,7 @@ const Login = () => {
     phone: '',
     vehicleNumber: '',
     vehicleType: '',
-    licenseNumber: ''
+    licenseNumber: '',
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -20,63 +23,66 @@ const Login = () => {
   const handleChange = (e) => {
     setFormData({
       ...formData,
-      [e.target.name]: e.target.value
+      [e.target.name]: e.target.value,
     });
   };
 
-  // Signup API call (without OTP)
+  const handleAuthSuccess = (data) => {
+    localStorage.setItem('riderToken', data.token);
+    const riderObj = data.rider || {
+      _id: data._id,
+      name: data.name,
+      email: data.email,
+      phone: data.phone,
+      vehicleNumber: data.vehicleNumber,
+      vehicleType: data.vehicleType,
+    };
+    localStorage.setItem('rider', JSON.stringify(riderObj));
+    connectRiderSocket();
+    fetchRiderData();
+    navigate('/rider/dashboard');
+  };
+
   const handleSignup = async () => {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('https://eco-saathi-2.onrender.com/api/riders/signup', {
+      const res = await fetch(`${API_BASE_URL}/api/riders/signup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
       });
       const data = await res.json();
       if (res.ok && data.token) {
-        localStorage.setItem('riderToken', data.token);
-        localStorage.setItem('rider', JSON.stringify({
-          _id: data._id,
-          name: data.name,
-          email: data.email,
-          phone: data.phone,
-          vehicleNumber: data.vehicleNumber,
-          vehicleType: data.vehicleType
-        }));
-        navigate('/rider/dashboard');
+        handleAuthSuccess(data);
       } else {
         setError(data.message || 'Signup failed');
       }
-    } catch (err) {
+    } catch {
       setError('Signup failed. Please try again.');
     }
     setLoading(false);
   };
 
-  // Login API call
   const handleLogin = async () => {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('https://eco-saathi-2.onrender.com/api/riders/login', {
+      const res = await fetch(`${API_BASE_URL}/api/riders/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: formData.email,
-          password: formData.password
+          password: formData.password,
         }),
       });
       const data = await res.json();
       if (res.ok && data.token) {
-        localStorage.setItem('riderToken', data.token);
-        localStorage.setItem('rider', JSON.stringify(data.rider));
-        navigate('/rider/dashboard');
+        handleAuthSuccess(data);
       } else {
         setError(data.message || 'Login failed');
       }
-    } catch (err) {
+    } catch {
       setError('Login failed. Please try again.');
     }
     setLoading(false);
@@ -199,21 +205,16 @@ const Login = () => {
 
           {error && <p className="error-message">{error}</p>}
 
-          {isLogin && (
-            <div className="forgot-password">
-              <a href="#">Forgot password?</a>
-            </div>
-          )}
-
           <button type="submit" className="submit-button" disabled={loading}>
-            {isLogin ? 'Sign In' : 'Create Account'}
+            {loading ? 'Please wait...' : isLogin ? 'Sign In' : 'Create Account'}
           </button>
         </form>
 
         <div className="toggle-form">
           <p>
-            {isLogin ? "Don't have an account?" : "Already have an account?"}
+            {isLogin ? "Don't have an account?" : 'Already have an account?'}
             <button
+              type="button"
               className="toggle-button"
               onClick={() => {
                 setIsLogin(!isLogin);
