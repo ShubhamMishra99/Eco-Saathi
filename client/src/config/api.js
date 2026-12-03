@@ -1,4 +1,7 @@
-export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+// Keep local development configurable while preserving the deployed API when
+// the hosting provider has not supplied VITE_API_URL during the build.
+export const API_BASE_URL =
+  import.meta.env.VITE_API_URL || 'https://eco-saathi-2.onrender.com';
 
 export const STATUS_CONFIG = {
   PENDING: { label: 'Pending', color: 'amber', icon: 'fa-clock', step: 0 },
