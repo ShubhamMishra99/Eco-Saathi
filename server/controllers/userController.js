@@ -1,21 +1,29 @@
 const User = require('../models/User');
+const Pickup = require('../models/Pickup');
+const Order = require('../models/Order');
 const bcrypt = require('bcryptjs');
 const generateToken = require('../utils/jwt');
-const Pickup = require('../models/Pickup');
+const {
+  normalizeStatus,
+  canTransition,
+  ACTIVE_PICKUP_STATUSES,
+} = require('../utils/pickupLifecycle');
+const {
+  emitToUser,
+  emitToRider,
+  emitToAvailableRiders,
+} = require('../socket/socketManager');
+const {
+  createNotification,
+  notifyEligibleRidersForPickup,
+  markPickupRequestNotificationsHandled,
+} = require('../services/notificationService');
 
-let io; // Socket.io instance holder
+// Keep setSocketInstance as a no-op for backward compatibility if imported anywhere
+exports.setSocketInstance = () => {};
 
-// Allow server to inject the io instance
-const setSocketInstance = (ioInstance) => {
-  io = ioInstance;
-};
-
-// ========================
-// LOGIN CONTROLLER
-// ========================
 exports.login = async (req, res) => {
   const { email, password } = req.body;
-
   if (!email || !password) {
     return res.status(400).json({ message: 'Email and password are required' });
   }
@@ -27,7 +35,7 @@ exports.login = async (req, res) => {
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) return res.status(401).json({ message: 'Invalid credentials' });
 
-    const token = generateToken(user._id);
+    const token = generateToken(user._id, 'user');
 
     res.json({
       token,
@@ -38,7 +46,9 @@ exports.login = async (req, res) => {
         phone: user.phone,
         isEmailVerified: user.isEmailVerified,
         isPhoneVerified: user.isPhoneVerified,
-      }
+        walletBalance: user.walletBalance || 0,
+        rewardPoints: user.rewardPoints || 0,
+      },
     });
   } catch (err) {
     console.error(err);
@@ -46,19 +56,18 @@ exports.login = async (req, res) => {
   }
 };
 
-// ========================
-// SIGNUP CONTROLLER
-// ========================
 exports.signup = async (req, res) => {
   const { name, email, phone, password } = req.body;
-
   if (!name || !email || !phone || !password) {
     return res.status(400).json({ message: 'All fields are required' });
   }
 
   try {
-    const existingUser = await User.findOne({ email });
-    if (existingUser) return res.status(409).json({ message: 'Email already registered' });
+    const existingEmail = await User.findOne({ email });
+    if (existingEmail) return res.status(409).json({ message: 'Email already registered' });
+
+    const existingPhone = await User.findOne({ phone });
+    if (existingPhone) return res.status(409).json({ message: 'Phone number already registered' });
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
@@ -71,7 +80,7 @@ exports.signup = async (req, res) => {
       isPhoneVerified: false,
     });
 
-    const token = generateToken(newUser._id);
+    const token = generateToken(newUser._id, 'user');
 
     res.status(201).json({
       token,
@@ -82,7 +91,9 @@ exports.signup = async (req, res) => {
         phone: newUser.phone,
         isEmailVerified: newUser.isEmailVerified,
         isPhoneVerified: newUser.isPhoneVerified,
-      }
+        walletBalance: 0,
+        rewardPoints: 0,
+      },
     });
   } catch (err) {
     console.error(err);
@@ -90,86 +101,174 @@ exports.signup = async (req, res) => {
   }
 };
 
-// ========================
-// SCHEDULE PICKUP CONTROLLER
-// ========================
 exports.schedulePickup = async (req, res) => {
   try {
-    // Get user ID from auth middleware
-    const userId = req.user.id;
-    
-    // Combine request data with user ID
-    const pickupData = {
-      ...req.body,
-      user: userId,
-      status: 'pending'
-    };
+    const userId = req.user._id;
+    const { address, scrapType, quantity, preferredDate, preferredTime, notes } = req.body;
 
-    // Create and save pickup
-    const newPickup = new Pickup(pickupData);
-    await newPickup.save();
-
-    // Emit real-time event to riders
-    if (io) {
-      io.emit('new-pickup', newPickup);
+    if (!address || !scrapType || !quantity || !preferredDate || !preferredTime) {
+      return res.status(400).json({
+        message: 'Address, scrap type, quantity, preferred date, and preferred time are required',
+      });
     }
 
-    res.status(201).json({ message: 'Pickup scheduled successfully', pickup: newPickup });
+    const newPickup = await Pickup.create({
+      user: userId,
+      address: address.trim(),
+      scrapType: scrapType.trim(),
+      quantity: quantity.trim(),
+      preferredDate,
+      preferredTime,
+      notes: notes ? notes.trim() : '',
+      status: 'PENDING',
+      statusHistory: [
+        {
+          status: 'PENDING',
+          timestamp: new Date(),
+          updatedBy: userId,
+          actorRole: 'user',
+          note: 'Pickup request scheduled by customer',
+        },
+      ],
+    });
+
+    const populatedPickup = await Pickup.findById(newPickup._id)
+      .populate('user', 'name phone email')
+      .populate('rider', 'name phone vehicleNumber vehicleType rating');
+
+    // Notify all eligible available riders in real-time and persist in their Notification Inbox
+    const notifiedRidersCount = await notifyEligibleRidersForPickup(populatedPickup);
+
+    // Emit to customer's own devices so all tabs stay in sync
+    emitToUser(userId, 'pickup:new_request', populatedPickup);
+
+    res.status(201).json({
+      message: 'Pickup scheduled successfully',
+      pickup: populatedPickup,
+      notifiedRidersCount,
+    });
   } catch (err) {
     console.error('Error scheduling pickup:', err);
-    res.status(500).json({ 
+    res.status(500).json({
       message: 'Failed to schedule pickup',
-      error: err.message 
+      error: err.message,
     });
   }
 };
 
-// ========================
-// GET PICKUPS CONTROLLER
-// ========================
 exports.getPickups = async (req, res) => {
   try {
-    const userId = req.user.id;
-
-    // Find all pickups for the user and populate rider information
+    const userId = req.user._id;
     const pickups = await Pickup.find({ user: userId })
-      .populate('rider', 'name phone')
-      .sort({ createdAt: -1 }); // Sort by newest first
+      .populate('rider', 'name phone vehicleNumber vehicleType rating')
+      .sort({ createdAt: -1 });
 
-    res.json(pickups);
+    const normalized = pickups.map((p) => {
+      const obj = p.toObject();
+      obj.status = normalizeStatus(obj.status);
+      return obj;
+    });
+
+    res.json(normalized);
   } catch (err) {
     console.error('Error fetching pickups:', err);
-    res.status(500).json({ 
+    res.status(500).json({
       message: 'Failed to fetch pickups',
-      error: err.message 
+      error: err.message,
     });
   }
 };
 
-// ========================
-// GET USER PROFILE
-// ========================
+exports.cancelPickup = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const { id } = req.params;
+    const { reason } = req.body || {};
+
+    const pickup = await Pickup.findOne({ _id: id, user: userId });
+    if (!pickup) {
+      return res.status(404).json({ message: 'Pickup request not found' });
+    }
+
+    const currentStatus = normalizeStatus(pickup.status);
+    if (!canTransition(currentStatus, 'CANCELLED')) {
+      return res.status(400).json({
+        message: `Cannot cancel a pickup that is currently ${currentStatus}`,
+      });
+    }
+
+    const previousRiderId = pickup.rider ? pickup.rider.toString() : null;
+
+    pickup.status = 'CANCELLED';
+    pickup.cancellationReason = reason || 'Cancelled by customer';
+    pickup.statusHistory.push({
+      status: 'CANCELLED',
+      timestamp: new Date(),
+      updatedBy: userId,
+      actorRole: 'user',
+      note: pickup.cancellationReason,
+    });
+    await pickup.save();
+
+    if (previousRiderId) {
+      await Order.findOneAndUpdate(
+        { pickup: pickup._id },
+        { $set: { status: 'CANCELLED' } }
+      );
+    }
+
+    const populated = await Pickup.findById(pickup._id)
+      .populate('user', 'name phone')
+      .populate('rider', 'name phone vehicleNumber vehicleType rating');
+
+    await markPickupRequestNotificationsHandled(pickup._id);
+
+    const payload = {
+      pickupId: pickup._id.toString(),
+      status: 'CANCELLED',
+      pickup: populated,
+    };
+
+    emitToUser(userId, 'pickup:status_updated', payload);
+    emitToAvailableRiders('pickup:cancelled', payload);
+
+    if (previousRiderId) {
+      emitToRider(previousRiderId, 'pickup:cancelled', payload);
+      await createNotification({
+        recipientId: previousRiderId,
+        recipientRole: 'rider',
+        type: 'PICKUP_CANCELLED',
+        title: 'Pickup Cancelled',
+        message: `Customer ${populated.user?.name || ''} cancelled the ${pickup.scrapType} pickup.`,
+        pickupId: pickup._id,
+        metadata: { status: 'CANCELLED', scrapType: pickup.scrapType, address: pickup.address },
+      });
+    }
+
+    res.json({ message: 'Pickup cancelled successfully', pickup: populated });
+  } catch (err) {
+    console.error('Error cancelling pickup:', err);
+    res.status(500).json({ message: 'Failed to cancel pickup' });
+  }
+};
+
 exports.getProfile = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).select('-password');
+    const user = await User.findById(req.user._id).select('-password');
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    // Get user's pickups for statistics
     const pickups = await Pickup.find({ user: user._id });
-    const completedPickups = pickups.filter(pickup => pickup.status === 'completed');
+    const completedPickups = pickups.filter((p) => normalizeStatus(p.status) === 'COMPLETED');
 
-    // Calculate reward points
-    const rewardPoints = completedPickups.reduce((total, pickup) => {
-      // Base points (10 per kg)
-      let points = Math.floor((pickup.actualWeight || 0) * 10);
-      // Bonus points (50 points per 10kg)
-      points += Math.floor((pickup.actualWeight || 0) / 10) * 50;
-      return total + points;
-    }, 0);
+    const calculatedPoints = completedPickups.reduce(
+      (sum, p) => sum + (p.rewardPoints || 0),
+      0
+    );
 
     res.json({
+      _id: user._id,
       name: user.name,
       email: user.email,
       phone: user.phone,
@@ -177,7 +276,9 @@ exports.getProfile = async (req, res) => {
       isPhoneVerified: user.isPhoneVerified,
       joinedDate: user.createdAt,
       totalPickups: pickups.length,
-      rewardPoints
+      rewardPoints: Math.max(user.rewardPoints || 0, calculatedPoints),
+      walletBalance: user.walletBalance || 0,
+      savedAddresses: user.savedAddresses || [],
     });
   } catch (error) {
     console.error('Error in getProfile:', error);
@@ -185,34 +286,29 @@ exports.getProfile = async (req, res) => {
   }
 };
 
-// ========================
-// UPDATE USER PROFILE
-// ========================
 exports.updateProfile = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
+    const user = await User.findById(req.user._id);
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
 
     const { name, email, phone } = req.body;
 
-    // Check if email is being changed and if it's already taken
-    if (email !== user.email) {
+    if (email && email !== user.email) {
       const emailExists = await User.findOne({ email });
       if (emailExists) {
         return res.status(400).json({ message: 'Email already in use' });
       }
-      user.isEmailVerified = false; // Reset email verification if email is changed
+      user.isEmailVerified = false;
     }
 
-    // Check if phone is being changed
-    if (phone !== user.phone) {
+    if (phone && phone !== user.phone) {
       const phoneExists = await User.findOne({ phone });
       if (phoneExists) {
         return res.status(400).json({ message: 'Phone number already in use' });
       }
-      user.isPhoneVerified = false; // Reset phone verification if phone is changed
+      user.isPhoneVerified = false;
     }
 
     user.name = name || user.name;
@@ -226,7 +322,7 @@ exports.updateProfile = async (req, res) => {
       email: updatedUser.email,
       phone: updatedUser.phone,
       isEmailVerified: updatedUser.isEmailVerified,
-      isPhoneVerified: updatedUser.isPhoneVerified
+      isPhoneVerified: updatedUser.isPhoneVerified,
     });
   } catch (error) {
     console.error('Error in updateProfile:', error);
@@ -234,25 +330,19 @@ exports.updateProfile = async (req, res) => {
   }
 };
 
-// ========================
-// CHANGE PASSWORD
-// ========================
 exports.changePassword = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
+    const user = await User.findById(req.user._id);
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
 
     const { currentPassword, newPassword } = req.body;
-
-    // Verify current password
     const isMatch = await bcrypt.compare(currentPassword, user.password);
     if (!isMatch) {
       return res.status(401).json({ message: 'Current password is incorrect' });
     }
 
-    // Hash new password
     const salt = await bcrypt.genSalt(10);
     user.password = await bcrypt.hash(newPassword, salt);
     await user.save();
@@ -264,38 +354,86 @@ exports.changePassword = async (req, res) => {
   }
 };
 
-// ========================
-// GET USER STATISTICS
-// ========================
-exports.getStatistics = async (req, res) => {
+exports.getAddresses = async (req, res) => {
   try {
-    const userId = req.user.id;
-    const pickups = await Pickup.find({ user: userId });
-
-    const statistics = {
-      totalPickups: pickups.length,
-      pendingRequests: pickups.filter(pickup => pickup.status === 'pending').length,
-      completed: pickups.filter(pickup => pickup.status === 'completed').length,
-      rewardPoints: pickups
-        .filter(pickup => pickup.status === 'completed')
-        .reduce((total, pickup) => {
-          // Base points (10 per kg)
-          let points = Math.floor((pickup.actualWeight || 0) * 10);
-          // Bonus points (50 points per 10kg)
-          points += Math.floor((pickup.actualWeight || 0) / 10) * 50;
-          return total + points;
-        }, 0)
-    };
-
-    res.json(statistics);
+    const user = await User.findById(req.user._id).select('savedAddresses');
+    res.json(user?.savedAddresses || []);
   } catch (error) {
-    console.error('Error fetching user statistics:', error);
-    res.status(500).json({ 
-      message: 'Failed to fetch statistics',
-      error: error.message 
-    });
+    res.status(500).json({ message: 'Failed to fetch addresses' });
   }
 };
 
-// Export the socket initializer as well
-exports.setSocketInstance = setSocketInstance;
+exports.addAddress = async (req, res) => {
+  try {
+    const { label, address, isDefault } = req.body;
+    if (!label || !address) {
+      return res.status(400).json({ message: 'Label and address are required' });
+    }
+
+    const user = await User.findById(req.user._id);
+    if (isDefault) {
+      user.savedAddresses.forEach((a) => {
+        a.isDefault = false;
+      });
+    }
+    user.savedAddresses.push({
+      label: label.trim(),
+      address: address.trim(),
+      isDefault: Boolean(isDefault) || user.savedAddresses.length === 0,
+    });
+    await user.save();
+
+    res.status(201).json(user.savedAddresses);
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to save address' });
+  }
+};
+
+exports.deleteAddress = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id);
+    user.savedAddresses = user.savedAddresses.filter(
+      (a) => a._id.toString() !== req.params.addressId
+    );
+    await user.save();
+    res.json(user.savedAddresses);
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to delete address' });
+  }
+};
+
+exports.getStatistics = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const [user, pickups] = await Promise.all([
+      User.findById(userId).select('walletBalance rewardPoints'),
+      Pickup.find({ user: userId }),
+    ]);
+
+    const completed = pickups.filter((p) => normalizeStatus(p.status) === 'COMPLETED');
+    const pendingRequests = pickups.filter((p) => normalizeStatus(p.status) === 'PENDING').length;
+    const activePickups = pickups.filter((p) =>
+      ACTIVE_PICKUP_STATUSES.includes(normalizeStatus(p.status))
+    ).length;
+
+    const totalWeightRecycled = completed.reduce((sum, p) => sum + (p.actualWeight || 0), 0);
+    const totalEarned = completed.reduce((sum, p) => sum + (p.amount || 0), 0);
+    const calculatedPoints = completed.reduce((sum, p) => sum + (p.rewardPoints || 0), 0);
+
+    res.json({
+      totalPickups: pickups.length,
+      pendingRequests,
+      activePickups,
+      completed: completed.length,
+      rewardPoints: Math.max(user?.rewardPoints || 0, calculatedPoints),
+      walletBalance: Math.max(user?.walletBalance || 0, totalEarned),
+      totalWeightRecycled,
+    });
+  } catch (error) {
+    console.error('Error fetching user statistics:', error);
+    res.status(500).json({
+      message: 'Failed to fetch statistics',
+      error: error.message,
+    });
+  }
+};
