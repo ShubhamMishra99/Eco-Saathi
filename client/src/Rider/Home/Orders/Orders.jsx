@@ -7,7 +7,7 @@ const Orders = () => {
   const [showModal, setShowModal] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
-  const [orders, setOrders] = useState([]);
+  const [orders] = useState([]);
   const [formData, setFormData] = useState({
     actualWeight: '',
     actualScrapType: '',
@@ -17,19 +17,6 @@ const Orders = () => {
   });
 
   const filteredOrders = orders.filter(order => order.status === activeTab);
-
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'assign':
-        return '#2196F3';
-      case 'completed':
-        return '#4CAF50';
-      case 'cancelled':
-        return '#F44336';
-      default:
-        return '#757575';
-    }
-  };
 
   const handleOrderClick = (order) => {
     setSelectedOrder(order);
