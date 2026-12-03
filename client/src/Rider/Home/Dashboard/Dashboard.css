@@ -739,3 +739,216 @@ input:checked + .slider:before {
   font-weight: bold;
   color: #2196f3;
 }
+
+/* === Rider Dispatch Console Enhancements === */
+.rider-hero-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.rider-conn-pill {
+  background: #f0fdf4;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.dark-theme .rider-conn-pill {
+  background: rgba(22, 163, 74, 0.16);
+  color: #4ade80;
+  border-color: rgba(22, 163, 74, 0.35);
+}
+
+.avail-text {
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+.avail-text.is-on {
+  color: #16a34a;
+}
+.avail-text.is-off {
+  color: #64748b;
+}
+
+.incoming-requests-section,
+.active-orders-section {
+  margin: 24px 0;
+}
+
+.count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  margin-left: 8px;
+}
+
+.empty-incoming-card {
+  background: var(--eco-surface);
+  border: 1px dashed var(--eco-border);
+  border-radius: 14px;
+  padding: 28px 20px;
+  text-align: center;
+  color: var(--eco-text-muted);
+}
+
+.empty-incoming-card i {
+  font-size: 1.8rem;
+  color: #16a34a;
+  margin-bottom: 8px;
+  display: block;
+}
+
+.incoming-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 16px;
+}
+
+.incoming-request-card {
+  background: var(--eco-surface);
+  border: 2px solid #f59e0b;
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: 0 10px 26px rgba(245, 158, 11, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.incoming-card__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.incoming-card__time {
+  font-size: 0.78rem;
+  color: var(--eco-text-muted);
+  font-weight: 600;
+}
+
+.incoming-card__title {
+  margin: 0;
+  font-size: 1.1rem;
+  text-transform: capitalize;
+}
+
+.incoming-card__details {
+  display: grid;
+  gap: 8px;
+  font-size: 0.88rem;
+  color: var(--eco-text-muted);
+}
+
+.incoming-card__details > div {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.incoming-card__details i {
+  margin-top: 3px;
+  color: #16a34a;
+  width: 16px;
+}
+
+.incoming-card__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.active-orders-grid {
+  display: grid;
+  gap: 16px;
+}
+
+.active-order-card {
+  background: var(--eco-surface);
+  border: 1px solid var(--eco-border);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: var(--eco-shadow);
+}
+
+.active-order-card__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.active-order-card__top h3 {
+  margin: 4px 0 0;
+  text-transform: capitalize;
+}
+
+.active-order-card__meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--eco-border);
+  font-size: 0.88rem;
+  color: var(--eco-text-muted);
+}
+
+.active-order-card__meta > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.active-order-card__actions {
+  margin-top: 16px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.lifecycle-advance-btn {
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  color: #ffffff;
+  border: none;
+  padding: 11px 20px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.25);
+  transition: transform 0.15s ease;
+}
+
+.lifecycle-advance-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.lifecycle-advance-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.nav-count-pill {
+  background: #f59e0b;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  margin-left: 6px;
+}

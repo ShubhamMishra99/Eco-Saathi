@@ -1,0 +1,91 @@
+.pickup-stepper {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 14px 4px 6px;
+  overflow-x: auto;
+}
+
+.stepper-node {
+  position: relative;
+  flex: 1;
+  min-width: 62px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.stepper-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #e2e8f0;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  z-index: 2;
+  transition: all 0.25s ease;
+}
+
+.dark-theme .stepper-dot {
+  background: #334155;
+  color: #94a3b8;
+}
+
+.stepper-node.is-done .stepper-dot {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.stepper-node.is-current .stepper-dot {
+  background: #7c3aed;
+  color: #ffffff;
+  box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.2);
+}
+
+.stepper-label {
+  margin-top: 6px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.2;
+}
+
+.dark-theme .stepper-label {
+  color: #94a3b8;
+}
+
+.stepper-node.is-current .stepper-label {
+  color: #7c3aed;
+  font-weight: 700;
+}
+
+.stepper-node.is-done .stepper-label {
+  color: #16a34a;
+}
+
+.stepper-line {
+  position: absolute;
+  top: 13px;
+  left: calc(50% + 14px);
+  width: calc(100% - 28px);
+  height: 2px;
+  background: #e2e8f0;
+  z-index: 1;
+}
+
+.dark-theme .stepper-line {
+  background: #334155;
+}
+
+.stepper-line.is-done {
+  background: #16a34a;
+}
+
+.tracker-terminal {
+  padding: 8px 0;
+}

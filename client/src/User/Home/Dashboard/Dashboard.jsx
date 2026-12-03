@@ -1,66 +1,81 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useUserSocket } from '../../../components/context/UserSocketContext';
+import { getStatusMeta, normalizeStatus } from '../../../config/api';
+import PickupStatusTracker from '../../../components/PickupStatusTracker/PickupStatusTracker';
 import './Dashboard.css';
 
-const API_BASE_URL = 'https://eco-saathi-2.onrender.com';
+const ACTIVE_OR_PENDING = [
+  'PENDING',
+  'ACCEPTED',
+  'ARRIVING',
+  'ARRIVED',
+  'PICKUP_IN_PROGRESS',
+  'COLLECTED',
+  'DELIVERED_TO_RECYCLING_CENTER',
+];
+
+const CANCELLABLE = ['PENDING', 'ACCEPTED', 'ARRIVING', 'ARRIVED'];
 
 const Dashboard = ({ setActiveTab }) => {
-  const [statistics, setStatistics] = useState({
-    totalPickups: 0,
-    pendingRequests: 0,
-    completed: 0,
-    rewardPoints: 0
-  });
+  const { pickups, statistics, cancelPickup, isConnected } = useUserSocket();
+  const [cancellingId, setCancellingId] = useState(null);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    const fetchStatistics = async () => {
-      try {
-        const token = localStorage.getItem('userToken');
-        if (!token) {
-          throw new Error('Authentication required');
-        }
+  const userInfo = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('userInfo') || '{}');
+    } catch {
+      return {};
+    }
+  })();
 
-        const response = await fetch(`${API_BASE_URL}/api/users/statistics`, {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          }
-        });
+  const activePickups = pickups.filter((p) =>
+    ACTIVE_OR_PENDING.includes(normalizeStatus(p.status))
+  );
 
-        if (!response.ok) {
-          if (response.status === 401) {
-            localStorage.removeItem('userToken');
-            throw new Error('Please login again');
-          }
-          const errorData = await response.json();
-          throw new Error(errorData.message || 'Failed to fetch statistics');
-        }
-
-        const data = await response.json();
-        setStatistics(data);
-      } catch (error) {
-        console.error('Error fetching statistics:', error);
-        setError(error.message);
-      }
-    };
-
-    fetchStatistics();
-  }, []);
+  const handleCancel = async (pickupId) => {
+    try {
+      setCancellingId(pickupId);
+      setError(null);
+      await cancelPickup(pickupId);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   return (
     <div className="dashboard-content">
-      <div className="welcome-section">
-        <h2>Welcome back, User!</h2>
-        <p>Request a scrap pickup or manage your account</p>
+      {/* Hero Banner with Primary CTA */}
+      <div className="welcome-section eco-hero-card">
+        <div>
+          <div className="eco-live-indicator">
+            <span className={`live-dot ${isConnected ? 'online' : 'offline'}`} />
+            {isConnected ? 'Live Tracking Connected' : 'Connecting...'}
+          </div>
+          <h2>Welcome back, {userInfo.name || 'Eco-Warrior'}!</h2>
+          <p>Turn your household & office recyclables into instant rewards and cash.</p>
+        </div>
+        <div className="quick-actions">
+          <button
+            className="action-button primary eco-schedule-cta"
+            onClick={() => setActiveTab('request')}
+          >
+            <i className="fas fa-truck" />
+            Schedule Pickup
+          </button>
+          <button
+            className="action-button secondary"
+            onClick={() => setActiveTab('prices')}
+          >
+            <i className="fas fa-tags" />
+            View Scrap Rates
+          </button>
+        </div>
       </div>
 
-      <div className="quick-actions">
-        <button className="action-button primary" onClick={() => setActiveTab('request')}>
-          <i className="fas fa-truck"></i>
-          Request Pickup
-        </button>
-      </div>
-
+      {/* Stats Grid */}
       <div className="stats-grid">
         <div className="stat-card">
           <div className="stat-icon">📦</div>
@@ -72,8 +87,8 @@ const Dashboard = ({ setActiveTab }) => {
         <div className="stat-card">
           <div className="stat-icon">⏳</div>
           <div className="stat-content">
-            <h3>Pending Requests</h3>
-            <p className="stat-value">{statistics.pendingRequests}</p>
+            <h3>Active / Pending</h3>
+            <p className="stat-value">{activePickups.length}</p>
           </div>
         </div>
         <div className="stat-card">
@@ -81,6 +96,13 @@ const Dashboard = ({ setActiveTab }) => {
           <div className="stat-content">
             <h3>Completed</h3>
             <p className="stat-value">{statistics.completed}</p>
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-icon">💰</div>
+          <div className="stat-content">
+            <h3>Wallet Balance</h3>
+            <p className="stat-value">₹{(statistics.walletBalance || 0).toFixed(0)}</p>
           </div>
         </div>
         <div className="stat-card">
@@ -92,89 +114,140 @@ const Dashboard = ({ setActiveTab }) => {
         </div>
       </div>
 
-      {error && (
-        <div className="error-message">
-          {error}
-        </div>
-      )}
+      {error && <div className="error-message">{error}</div>}
 
+      {/* Live Active Pickup Tracking Section */}
+      <div className="active-tracking-section">
+        <div className="section-header">
+          <h3>
+            <i className="fas fa-satellite-dish" /> Live Pickup Tracking
+          </h3>
+          <button className="link-btn" onClick={() => setActiveTab('history')}>
+            View All History <i className="fas fa-arrow-right" />
+          </button>
+        </div>
+
+        {activePickups.length === 0 ? (
+          <div className="empty-tracking-card">
+            <i className="fas fa-recycle" />
+            <h4>No active pickups right now</h4>
+            <p>Schedule a doorstep pickup and track your rider in real time.</p>
+            <button
+              className="action-button primary"
+              onClick={() => setActiveTab('request')}
+            >
+              Schedule Your Next Pickup
+            </button>
+          </div>
+        ) : (
+          <div className="active-pickups-list">
+            {activePickups.map((pickup) => {
+              const status = normalizeStatus(pickup.status);
+              const meta = getStatusMeta(status);
+              const canCancel = CANCELLABLE.includes(status);
+
+              return (
+                <div key={pickup._id} className="live-track-card">
+                  <div className="live-track-card__top">
+                    <div>
+                      <span className="pickup-id-tag">ID #{pickup._id.slice(-6).toUpperCase()}</span>
+                      <h4>
+                        {pickup.scrapType} • {pickup.quantity}
+                      </h4>
+                    </div>
+                    <span className={`eco-status-pill eco-status-pill--${meta.color}`}>
+                      <i className={`fas ${meta.icon}`} />
+                      {meta.label}
+                    </span>
+                  </div>
+
+                  <PickupStatusTracker status={status} />
+
+                  <div className="live-track-card__meta">
+                    <div>
+                      <i className="fas fa-map-marker-alt" />
+                      <span>{pickup.address}</span>
+                    </div>
+                    <div>
+                      <i className="fas fa-calendar" />
+                      <span>
+                        {new Date(pickup.preferredDate).toLocaleDateString()} • {pickup.preferredTime}
+                      </span>
+                    </div>
+                    {pickup.estimatedPickupTime && (
+                      <div>
+                        <i className="fas fa-clock" />
+                        <span>Est. Pickup: {pickup.estimatedPickupTime}</span>
+                      </div>
+                    )}
+                    {pickup.rider ? (
+                      <div className="assigned-rider-chip">
+                        <i className="fas fa-id-badge" />
+                        <span>
+                          Rider: <strong>{pickup.rider.name}</strong> ({pickup.rider.phone})
+                          {pickup.rider.vehicleNumber ? ` • ${pickup.rider.vehicleNumber}` : ''}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="searching-rider-chip">
+                        <i className="fas fa-spinner fa-spin" />
+                        <span>Notifying nearby available riders...</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {canCancel && (
+                    <div className="live-track-card__actions">
+                      <button
+                        type="button"
+                        className="cancel-pickup-btn"
+                        disabled={cancellingId === pickup._id}
+                        onClick={() => handleCancel(pickup._id)}
+                      >
+                        <i className="fas fa-times-circle" />
+                        {cancellingId === pickup._id ? 'Cancelling...' : 'Cancel Pickup'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Info Section */}
       <div className="about-section">
-        <div className="about-header">
-          <h2>About Eco-Saathi</h2>
-          <p className="mission-statement">Making waste management easy, efficient, and environmentally friendly.</p>
-        </div>
-
         <div className="about-grid">
           <div className="about-card">
             <div className="about-icon">
-              <i className="fas fa-leaf"></i>
+              <i className="fas fa-leaf" />
             </div>
             <h3>Our Mission</h3>
-            <p>To create a sustainable ecosystem where waste is properly managed, recycled, and transformed into valuable resources. We aim to make waste management accessible to everyone while contributing to a cleaner environment.</p>
+            <p>
+              Creating a sustainable ecosystem where recyclable waste is collected at your
+              doorstep and routed directly to authorized recycling centers.
+            </p>
           </div>
-
           <div className="about-card">
             <div className="about-icon">
-              <i className="fas fa-handshake"></i>
+              <i className="fas fa-handshake" />
             </div>
             <h3>How It Works</h3>
-            <p>Simply request a pickup through our platform, and our verified riders will collect your scrap at your preferred time. We ensure proper segregation, recycling, and disposal of all collected materials.</p>
+            <p>
+              Schedule a pickup in seconds, get matched with an available Eco-Saathi rider,
+              track every step live, and earn cash + reward points.
+            </p>
           </div>
-
           <div className="about-card">
             <div className="about-icon">
-              <i className="fas fa-award"></i>
+              <i className="fas fa-award" />
             </div>
-            <h3>Benefits</h3>
-            <ul className="benefits-list">
-              <li>Convenient doorstep pickup</li>
-              <li>Fair pricing for your scrap</li>
-              <li>Reward points for regular pickups</li>
-              <li>Environmentally responsible disposal</li>
-              <li>Support local recycling initiatives</li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="about-card impact-card">
-          <div className="about-icon">
-            <i className="fas fa-chart-line"></i>
-          </div>
-          <h3>Our Impact</h3>
-          <div className="impact-stats">
-            <div className="impact-stat">
-              <span className="stat-number">1000+</span>
-              <span className="stat-label">Tons Recycled</span>
-            </div>
-            <div className="impact-stat">
-              <span className="stat-number">5000+</span>
-              <span className="stat-label">Happy Users</span>
-            </div>
-            <div className="impact-stat">
-              <span className="stat-number">100+</span>
-              <span className="stat-label">Active Riders</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="eco-commitment">
-          <h3>Our Environmental Commitment</h3>
-          <div className="commitment-grid">
-            <div className="commitment-item">
-              <i className="fas fa-recycle"></i>
-              <h4>Proper Recycling</h4>
-              <p>We ensure all collected materials are properly recycled through authorized recycling centers.</p>
-            </div>
-            <div className="commitment-item">
-              <i className="fas fa-tree"></i>
-              <h4>Carbon Footprint</h4>
-              <p>Our efficient routing system minimizes carbon emissions during collection.</p>
-            </div>
-            <div className="commitment-item">
-              <i className="fas fa-users"></i>
-              <h4>Community Impact</h4>
-              <p>Creating employment opportunities while promoting environmental awareness.</p>
-            </div>
+            <h3>Instant Valuation</h3>
+            <p>
+              Transparent per-kg rates for paper, plastic, metal, electronics, and more—credited
+              directly upon recycling center delivery.
+            </p>
           </div>
         </div>
       </div>
@@ -182,4 +255,4 @@ const Dashboard = ({ setActiveTab }) => {
   );
 };
 
-export default Dashboard; 
+export default Dashboard;

@@ -7,10 +7,10 @@ import RiderHome from './Rider/Home/Home';
 import UserHome from './User/Home/Home';
 import { ThemeProvider } from './components/context/ThemeContext';
 import { PickupProvider } from './components/context/PickupContext';
+import { UserSocketProvider } from './components/context/UserSocketContext';
 import PickupNotification from './components/PickupNotification/PickupNotification';
 import './components/styles/global.css';
 
-// Wrapper component for rider routes
 const RiderRouteWrapper = ({ children }) => {
   return (
     <PickupProvider>
@@ -20,23 +20,41 @@ const RiderRouteWrapper = ({ children }) => {
   );
 };
 
+const UserRouteWrapper = ({ children }) => {
+  return <UserSocketProvider>{children}</UserSocketProvider>;
+};
+
 const AppContent = () => {
   return (
     <Router>
       <Routes>
         <Route path="/" element={<Input />} />
-        <Route path="/user/login" element={<UserLogin />} />
-        <Route path="/user/dashboard" element={<UserHome />} />
-        
+
+        {/* Customer routes wrapped with UserSocketProvider */}
+        <Route
+          path="/user/*"
+          element={
+            <UserRouteWrapper>
+              <Routes>
+                <Route path="login" element={<UserLogin />} />
+                <Route path="dashboard" element={<UserHome />} />
+              </Routes>
+            </UserRouteWrapper>
+          }
+        />
+
         {/* Rider routes wrapped with PickupProvider */}
-        <Route path="/rider/*" element={
-          <RiderRouteWrapper>
-            <Routes>
-              <Route path="login" element={<RiderLogin />} />
-              <Route path="dashboard" element={<RiderHome />} />
-            </Routes>
-          </RiderRouteWrapper>
-        } />
+        <Route
+          path="/rider/*"
+          element={
+            <RiderRouteWrapper>
+              <Routes>
+                <Route path="login" element={<RiderLogin />} />
+                <Route path="dashboard" element={<RiderHome />} />
+              </Routes>
+            </RiderRouteWrapper>
+          }
+        />
       </Routes>
     </Router>
   );

@@ -1,7 +1,8 @@
-import React, { createContext, useState, useContext, useEffect, useCallback } from 'react';
+import React, { createContext, useState, useContext, useEffect, useCallback, useRef } from 'react';
 import { io } from 'socket.io-client';
-
-const API_BASE_URL = 'https://eco-saathi-2.onrender.com';
+import { API_BASE_URL, normalizeStatus } from '../../config/api';
+import { playNotificationSound } from '../../utils/sound';
+import ToastContainer from '../ToastContainer/ToastContainer';
 
 const PickupContext = createContext();
 
@@ -14,253 +15,497 @@ export const usePickup = () => {
 };
 
 export const PickupProvider = ({ children }) => {
-  const [socket, setSocket] = useState(null);
   const [livePickups, setLivePickups] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [statistics, setStatistics] = useState({
+    todayEarnings: 0,
+    pendingPickups: 0,
+    completedToday: 0,
+    totalEarnings: 0,
+    totalPickups: 0,
+    completedPickups: 0,
+    rewardPoints: 0,
+    totalWeight: 0,
+    isAvailable: true,
+  });
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [showNotificationModal, setShowNotificationModal] = useState(false);
   const [currentPickup, setCurrentPickup] = useState(null);
   const [isAvailable, setIsAvailable] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [onOrderAcceptedCallback, setOnOrderAcceptedCallback] = useState(null);
   const [processingPickupId, setProcessingPickupId] = useState(null);
   const [showCompletionModal, setShowCompletionModal] = useState(false);
   const [selectedPickup, setSelectedPickup] = useState(null);
+  const [toasts, setToasts] = useState([]);
+  const [isConnected, setIsConnected] = useState(false);
 
-  // Initialize socket connection when component mounts
-  useEffect(() => {
+  const socketRef = useRef(null);
+  const isAvailableRef = useRef(isAvailable);
+  isAvailableRef.current = isAvailable;
+
+  const addToast = useCallback((toast) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [{ id, ...toast }, ...prev].slice(0, 4));
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 5500);
+  }, []);
+
+  const dismissToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const fetchRiderData = useCallback(async () => {
     const token = localStorage.getItem('riderToken');
     if (!token) return;
 
-    const newSocket = io(API_BASE_URL);
-    setSocket(newSocket);
-
-    return () => {
-      if (newSocket) {
-        newSocket.off('new-pickup');
-        newSocket.off('pickup-status-update');
-        newSocket.disconnect();
-      }
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      'x-role': 'rider',
     };
-  }, []);
 
-  // Handle new pickup notifications
-  useEffect(() => {
-    if (!socket) return;
+    try {
+      const [pendingRes, ordersRes, statsRes, notifRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/api/riders/pending-pickups`, { headers }),
+        fetch(`${API_BASE_URL}/api/riders/orders`, { headers }),
+        fetch(`${API_BASE_URL}/api/riders/statistics`, { headers }),
+        fetch(`${API_BASE_URL}/api/notifications?role=rider`, { headers }),
+      ]);
 
-    const handleNewPickup = (pickupData) => {
-      if (isAvailable) {
-        // Check if pickup is already in live pickups or being processed
-        setLivePickups(prev => {
-          if (prev.some(p => p._id === pickupData._id) || processingPickupId === pickupData._id) {
-            return prev;
-          }
-          return [pickupData, ...prev];
-        });
-        
-        // Only show notification if it's a new pickup and not being processed
-        if ((!currentPickup || currentPickup._id !== pickupData._id) && processingPickupId !== pickupData._id) {
-          setCurrentPickup(pickupData);
-          setShowNotificationModal(true);
+      if (pendingRes.ok) {
+        const pendingData = await pendingRes.json();
+        setLivePickups(Array.isArray(pendingData) ? pendingData : []);
+      }
+      if (ordersRes.ok) {
+        const ordersData = await ordersRes.json();
+        setOrders(Array.isArray(ordersData) ? ordersData : []);
+      }
+      if (statsRes.ok) {
+        const statsData = await statsRes.json();
+        setStatistics(statsData);
+        if (typeof statsData.isAvailable === 'boolean') {
+          setIsAvailable(statsData.isAvailable);
         }
       }
-    };
-
-    socket.on('new-pickup', handleNewPickup);
-
-    return () => {
-      socket.off('new-pickup', handleNewPickup);
-    };
-  }, [socket, isAvailable, currentPickup, processingPickupId]);
-
-  const handleCompletePickup = async (order, completionData) => {
-    try {
-      setIsLoading(true);
-      setError(null);
-      setProcessingPickupId(order.pickup._id);
-
-      const token = localStorage.getItem('riderToken');
-      if (!token) {
-        throw new Error('Authentication required');
+      if (notifRes.ok) {
+        const notifData = await notifRes.json();
+        setNotifications(notifData.notifications || []);
+        setUnreadCount(notifData.unreadCount || 0);
       }
+    } catch (err) {
+      console.error('Error syncing rider data:', err);
+    }
+  }, []);
 
-      const response = await fetch(`${API_BASE_URL}/api/riders/complete-pickup`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          pickupId: order.pickup._id,
-          actualQuantity: completionData.actualQuantity,
-          notes: completionData.notes
-        })
+  const connectRiderSocket = useCallback(() => {
+    const token = localStorage.getItem('riderToken');
+    if (!token) return;
+
+    if (socketRef.current) {
+      socketRef.current.disconnect();
+      socketRef.current = null;
+    }
+
+    const socket = io(API_BASE_URL, {
+      auth: { token, role: 'rider' },
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1500,
+    });
+
+    socket.on('connect', () => {
+      setIsConnected(true);
+      fetchRiderData();
+    });
+
+    socket.on('disconnect', () => {
+      setIsConnected(false);
+    });
+
+    socket.on('pickup:new_request', (pickupData) => {
+      if (!isAvailableRef.current) return;
+
+      setLivePickups((prev) => {
+        if (prev.some((p) => p._id === pickupData._id)) return prev;
+        return [pickupData, ...prev];
       });
 
-      const data = await response.json();
-      
-      if (!response.ok) {
-        throw new Error(data.message || 'Failed to complete pickup');
+      playNotificationSound();
+      addToast({
+        type: 'warning',
+        title: 'New Pickup Request!',
+        message: `${pickupData.user?.name || 'Customer'} • ${pickupData.scrapType} (${pickupData.quantity})`,
+      });
+
+      setCurrentPickup((prev) => prev || pickupData);
+      setShowNotificationModal(true);
+    });
+
+    socket.on('pickup:accepted', ({ pickupId }) => {
+      setLivePickups((prev) => prev.filter((p) => p._id !== pickupId));
+      setCurrentPickup((prev) => {
+        if (prev && prev._id === pickupId) {
+          setShowNotificationModal(false);
+          return null;
+        }
+        return prev;
+      });
+      fetchRiderData();
+    });
+
+    socket.on('pickup:rejected', ({ pickupId }) => {
+      setLivePickups((prev) => prev.filter((p) => p._id !== pickupId));
+      setCurrentPickup((prev) => {
+        if (prev && prev._id === pickupId) {
+          setShowNotificationModal(false);
+          return null;
+        }
+        return prev;
+      });
+    });
+
+    socket.on('pickup:cancelled', ({ pickupId }) => {
+      setLivePickups((prev) => prev.filter((p) => p._id !== pickupId));
+      setCurrentPickup((prev) => {
+        if (prev && prev._id === pickupId) {
+          setShowNotificationModal(false);
+          return null;
+        }
+        return prev;
+      });
+      fetchRiderData();
+    });
+
+    socket.on('pickup:status_updated', () => {
+      fetchRiderData();
+    });
+
+    socket.on('rider:availability_updated', ({ isAvailable: nextAvail }) => {
+      setIsAvailable(nextAvail);
+    });
+
+    socket.on('notification:new', ({ notification, unreadCount: count }) => {
+      setNotifications((prev) => {
+        if (prev.some((n) => n._id === notification._id)) return prev;
+        return [notification, ...prev];
+      });
+      if (typeof count === 'number') setUnreadCount(count);
+    });
+
+    socket.on('notification:read', ({ notificationId, pickupId, all, unreadCount: count }) => {
+      if (all) {
+        setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+        setUnreadCount(0);
+      } else {
+        setNotifications((prev) =>
+          prev.map((n) => {
+            if (notificationId && n._id === notificationId) return { ...n, isRead: true };
+            if (pickupId && (n.pickup?._id === pickupId || n.pickup === pickupId)) {
+              return { ...n, isRead: true };
+            }
+            return n;
+          })
+        );
+        if (typeof count === 'number') setUnreadCount(count);
       }
+    });
 
-      // Emit event for order updates
-      if (socket) {
-        socket.emit('pickup-status-update', {
-          pickupId: order.pickup._id,
-          status: 'completed'
-        });
+    socketRef.current = socket;
+  }, [addToast, fetchRiderData]);
+
+  const disconnectRiderSocket = useCallback(() => {
+    if (socketRef.current) {
+      socketRef.current.disconnect();
+      socketRef.current = null;
+    }
+    setIsConnected(false);
+    setLivePickups([]);
+    setOrders([]);
+    setNotifications([]);
+    setUnreadCount(0);
+    setCurrentPickup(null);
+    setShowNotificationModal(false);
+  }, []);
+
+  useEffect(() => {
+    if (localStorage.getItem('riderToken')) {
+      fetchRiderData();
+      connectRiderSocket();
+    }
+    return () => {
+      if (socketRef.current) {
+        socketRef.current.disconnect();
+        socketRef.current = null;
       }
+    };
+  }, [connectRiderSocket, fetchRiderData]);
 
-      // Notify subscribers that an order was completed
-      if (onOrderAcceptedCallback) {
-        onOrderAcceptedCallback();
+  const toggleAvailability = async () => {
+    const token = localStorage.getItem('riderToken');
+    if (!token) return;
+    const nextValue = !isAvailable;
+    setIsAvailable(nextValue);
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/riders/availability`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ isAvailable: nextValue }),
+      });
+
+      if (!res.ok) throw new Error('Failed to update availability');
+      const data = await res.json();
+      setIsAvailable(data.isAvailable);
+
+      if (socketRef.current) {
+        socketRef.current.emit('rider:availability_updated', { isAvailable: data.isAvailable });
       }
-
-      setShowCompletionModal(false);
-      setSelectedPickup(null);
-
-      return data;
-    } catch (error) {
-      console.error('Error completing pickup:', error);
-      setError(error.message);
-      throw error;
-    } finally {
-      setIsLoading(false);
-      setProcessingPickupId(null);
+      addToast({
+        type: data.isAvailable ? 'success' : 'info',
+        title: data.isAvailable ? 'You are Online' : 'You are Offline',
+        message: data.isAvailable
+          ? 'You will receive new pickup requests in real time.'
+          : 'You will not receive new pickup alerts while offline.',
+      });
+      if (data.isAvailable) {
+        fetchRiderData();
+      }
+    } catch (err) {
+      setIsAvailable(!nextValue);
+      addToast({ type: 'error', title: 'Error', message: err.message });
     }
   };
 
-  const handleAcceptPickup = async () => {
-    try {
-      // Check if pickup is already being processed
-      if (processingPickupId === currentPickup._id) {
-        throw new Error('This pickup request is already being processed');
-      }
+  const handleAcceptPickup = async (pickupIdArg) => {
+    const targetId = pickupIdArg || currentPickup?._id;
+    if (!targetId) return;
 
+    try {
+      if (processingPickupId === targetId) return;
       setIsLoading(true);
       setError(null);
-      setProcessingPickupId(currentPickup._id);
-      
+      setProcessingPickupId(targetId);
+
       const token = localStorage.getItem('riderToken');
-      if (!token) {
-        throw new Error('Authentication required');
-      }
+      if (!token) throw new Error('Authentication required');
 
       const response = await fetch(`${API_BASE_URL}/api/riders/accept-pickup`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({
-          pickupId: currentPickup._id
-        })
+        body: JSON.stringify({ pickupId: targetId }),
       });
 
       const data = await response.json();
-      
       if (!response.ok) {
+        if (response.status === 409) {
+          setLivePickups((prev) => prev.filter((p) => p._id !== targetId));
+          setShowNotificationModal(false);
+          setCurrentPickup(null);
+        }
         throw new Error(data.message || 'Failed to accept pickup');
       }
 
-      // Remove the pickup from live pickups
-      setLivePickups(prev => prev.filter(p => p._id !== currentPickup._id));
+      setLivePickups((prev) => prev.filter((p) => p._id !== targetId));
       setShowNotificationModal(false);
       setCurrentPickup(null);
-
-      // Emit event for order updates
-      if (socket) {
-        socket.emit('pickup-status-update', {
-          pickupId: currentPickup._id,
-          status: 'accepted'
-        });
-      }
-
-      // Notify subscribers that an order was accepted
-      if (onOrderAcceptedCallback) {
-        onOrderAcceptedCallback();
-      }
-
+      addToast({
+        type: 'success',
+        title: 'Pickup Accepted!',
+        message: 'Added to your active pickups.',
+      });
+      await fetchRiderData();
       return data;
-    } catch (error) {
-      console.error('Error accepting pickup:', error);
-      setError(error.message);
-      throw error;
+    } catch (err) {
+      setError(err.message);
+      addToast({ type: 'error', title: 'Could not accept', message: err.message });
+      throw err;
     } finally {
       setIsLoading(false);
       setProcessingPickupId(null);
     }
   };
 
-  const handleDeclinePickup = async () => {
-    try {
-      // Check if pickup is already being processed
-      if (processingPickupId === currentPickup._id) {
-        throw new Error('This pickup request is already being processed');
-      }
+  const handleDeclinePickup = async (pickupIdArg, reason = 'Rider declined') => {
+    const targetId = pickupIdArg || currentPickup?._id;
+    if (!targetId) return;
 
+    try {
+      if (processingPickupId === targetId) return;
       setIsLoading(true);
       setError(null);
-      setProcessingPickupId(currentPickup._id);
+      setProcessingPickupId(targetId);
 
       const token = localStorage.getItem('riderToken');
-      if (!token) {
-        throw new Error('Authentication required');
-      }
+      if (!token) throw new Error('Authentication required');
 
-      const response = await fetch(`${API_BASE_URL}/api/riders/decline-pickup`, {
+      const response = await fetch(`${API_BASE_URL}/api/riders/reject-pickup`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({
-          pickupId: currentPickup._id
-        })
+        body: JSON.stringify({ pickupId: targetId, reason }),
       });
 
       const data = await response.json();
-      
       if (!response.ok) {
-        throw new Error(data.message || 'Failed to decline pickup');
+        throw new Error(data.message || 'Failed to reject pickup');
       }
 
-      // Remove the pickup from live pickups
-      setLivePickups(prev => prev.filter(p => p._id !== currentPickup._id));
-      setShowNotificationModal(false);
-      setCurrentPickup(null);
-    } catch (error) {
-      console.error('Error declining pickup:', error);
-      setError(error.message);
-      throw error;
+      setLivePickups((prev) => prev.filter((p) => p._id !== targetId));
+      if (currentPickup?._id === targetId) {
+        setShowNotificationModal(false);
+        setCurrentPickup(null);
+      }
+      addToast({
+        type: 'info',
+        title: 'Request Declined',
+        message: 'The request remains available for other riders.',
+      });
+    } catch (err) {
+      setError(err.message);
+      addToast({ type: 'error', title: 'Error', message: err.message });
+      throw err;
     } finally {
       setIsLoading(false);
       setProcessingPickupId(null);
+    }
+  };
+
+  const updatePickupStatus = async (pickupId, nextStatus, extra = {}) => {
+    try {
+      setIsLoading(true);
+      setError(null);
+      setProcessingPickupId(pickupId);
+
+      const token = localStorage.getItem('riderToken');
+      if (!token) throw new Error('Authentication required');
+
+      const res = await fetch(`${API_BASE_URL}/api/riders/pickups/${pickupId}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status: nextStatus, ...extra }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || 'Failed to update status');
+      }
+
+      addToast({
+        type: normalizeStatus(nextStatus) === 'COMPLETED' ? 'success' : 'info',
+        title: 'Status Updated',
+        message: `Pickup is now ${normalizeStatus(nextStatus).replace(/_/g, ' ').toLowerCase()}.`,
+      });
+      await fetchRiderData();
+      return data;
+    } catch (err) {
+      setError(err.message);
+      addToast({ type: 'error', title: 'Update Failed', message: err.message });
+      throw err;
+    } finally {
+      setIsLoading(false);
+      setProcessingPickupId(null);
+    }
+  };
+
+  const handleCompletePickup = async (order, completionData) => {
+    const pickupId = order?.pickup?._id || order?.pickup || order?._id;
+    const data = await updatePickupStatus(pickupId, 'COMPLETED', {
+      actualWeight: Number(completionData.actualQuantity),
+      notes: completionData.notes,
+    });
+    setShowCompletionModal(false);
+    setSelectedPickup(null);
+    return data;
+  };
+
+  const markNotificationRead = async (notificationId) => {
+    const token = localStorage.getItem('riderToken');
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/notifications/${notificationId}/read?role=rider`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}`, 'x-role': 'rider' },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setNotifications((prev) =>
+          prev.map((n) => (n._id === notificationId ? { ...n, isRead: true } : n))
+        );
+        setUnreadCount(data.unreadCount);
+      }
+    } catch (err) {
+      console.error('Error marking notification read:', err);
+    }
+  };
+
+  const markAllNotificationsRead = async () => {
+    const token = localStorage.getItem('riderToken');
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/notifications/read-all?role=rider`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}`, 'x-role': 'rider' },
+      });
+      if (res.ok) {
+        setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+        setUnreadCount(0);
+      }
+    } catch (err) {
+      console.error('Error marking all notifications read:', err);
     }
   };
 
   const value = {
     livePickups,
+    orders,
+    statistics,
+    notifications,
+    unreadCount,
     showNotificationModal,
     setShowNotificationModal,
     currentPickup,
     setCurrentPickup,
     isAvailable,
     setIsAvailable,
+    toggleAvailability,
     isLoading,
     error,
+    setError,
+    processingPickupId,
     handleAcceptPickup,
     handleDeclinePickup,
+    updatePickupStatus,
     handleCompletePickup,
-    setOnOrderAcceptedCallback,
     showCompletionModal,
     setShowCompletionModal,
     selectedPickup,
-    setSelectedPickup
+    setSelectedPickup,
+    fetchRiderData,
+    connectRiderSocket,
+    disconnectRiderSocket,
+    markNotificationRead,
+    markAllNotificationsRead,
+    isConnected,
   };
 
   return (
     <PickupContext.Provider value={value}>
       {children}
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </PickupContext.Provider>
   );
-}; 
+};

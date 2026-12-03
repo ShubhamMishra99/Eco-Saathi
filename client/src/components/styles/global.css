@@ -1,1 +1,102 @@
- 
+:root {
+  --eco-primary: #16a34a;
+  --eco-primary-dark: #15803d;
+  --eco-primary-soft: #dcfce7;
+  --eco-bg: #f8fafc;
+  --eco-surface: #ffffff;
+  --eco-border: #e2e8f0;
+  --eco-text: #0f172a;
+  --eco-text-muted: #64748b;
+  --eco-shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+  --eco-radius: 14px;
+}
+
+.dark-theme {
+  --eco-bg: #0f172a;
+  --eco-surface: #1e293b;
+  --eco-border: #334155;
+  --eco-text: #f1f5f9;
+  --eco-text-muted: #94a3b8;
+  --eco-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+}
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--eco-bg);
+  color: var(--eco-text);
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4 {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+}
+
+/* Consistent Status Pills */
+.eco-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.eco-status-pill--amber {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.eco-status-pill--blue {
+  background: #dbeafe;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.eco-status-pill--purple {
+  background: #ede9fe;
+  color: #6d28d9;
+  border: 1px solid #ddd6fe;
+}
+
+.eco-status-pill--green {
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.eco-status-pill--red {
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.dark-theme .eco-status-pill--amber {
+  background: rgba(217, 119, 6, 0.2);
+  color: #fbbf24;
+  border-color: rgba(217, 119, 6, 0.4);
+}
+.dark-theme .eco-status-pill--blue {
+  background: rgba(37, 99, 235, 0.2);
+  color: #60a5fa;
+  border-color: rgba(37, 99, 235, 0.4);
+}
+.dark-theme .eco-status-pill--purple {
+  background: rgba(124, 58, 237, 0.2);
+  color: #c4b5fd;
+  border-color: rgba(124, 58, 237, 0.4);
+}
+.dark-theme .eco-status-pill--green {
+  background: rgba(22, 163, 74, 0.2);
+  color: #4ade80;
+  border-color: rgba(22, 163, 74, 0.4);
+}
+.dark-theme .eco-status-pill--red {
+  background: rgba(220, 38, 38, 0.2);
+  color: #f87171;
+  border-color: rgba(220, 38, 38, 0.4);
+}
