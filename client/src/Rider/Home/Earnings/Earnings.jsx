@@ -3,7 +3,7 @@ import './Earnings.css';
 
 const Earnings = () => {
   const [activeTab, setActiveTab] = useState('daily');
-  const [earnings, setEarnings] = useState({
+  const [earnings] = useState({
     daily: {
       total: 0,
       pickups: 0,
@@ -31,18 +31,6 @@ const Earnings = () => {
   // Get current period data
   const currentEarnings = earnings[activeTab];
 
-  // Function to update earnings data
-  const updateEarningsData = (period, data) => {
-    setEarnings(prevEarnings => ({
-      ...prevEarnings,
-      [period]: {
-        ...prevEarnings[period],
-        ...data,
-        average: data.total && data.pickups ? data.total / data.pickups : 0
-      }
-    }));
-  };
-
   // Function to handle tab change
   const handleTabChange = (tab) => {
     setActiveTab(tab);
@@ -52,7 +40,7 @@ const Earnings = () => {
   };
 
   // Example of how to fetch data (you'll need to implement the actual API call)
-  const fetchEarningsData = async (period) => {
+  const fetchEarningsData = async () => {
     try {
       // Replace this with your actual API call
       // const response = await api.getEarnings(period);
@@ -64,7 +52,7 @@ const Earnings = () => {
 
   // Load initial data
   useEffect(() => {
-    fetchEarningsData(activeTab);
+    fetchEarningsData();
   }, [activeTab]);
 
   return (
