@@ -1,3 +1,5 @@
+const { nearby } = require('../utils/location');
+const db = require('mongoose').connection;
 const express = require('express');
 const router = express.Router();
 const RiderController = require('../controllers/riderController');
@@ -13,18 +15,14 @@ const {
   canTransition,
   calculateValuationAndRewards,
 } = require('../utils/pickupLifecycle');
-const {
-  emitToUser,
-  emitToRider,
-  emitToAvailableRiders,
-} = require('../socket/socketManager');
+const { emitToUser, emitToRider, emitToAvailableRiders } = require('../socket/socketManager');
 const {
   createNotification,
   markPickupRequestNotificationsHandled,
   getUnreadCount,
 } = require('../services/notificationService');
 
-// Public routes
+require('./accounts').accounts(router, 'rider');
 router.post('/signup', RiderController.signup);
 router.post('/login', RiderController.login);
 
@@ -35,21 +33,25 @@ router.use(protectRider);
 router.get('/pending-pickups', async (req, res) => {
   try {
     const riderId = req.rider._id;
+    if (!req.rider.isAvailable) return res.json([]);
     const now = new Date();
 
     const pickups = await Pickup.find({
+      rider: null,
       status: { $in: ['PENDING', 'pending'] },
       'rejectedBy.rider': { $ne: riderId },
       $or: [{ expiresAt: { $gt: now } }, { expiresAt: null }, { expiresAt: { $exists: false } }],
     })
-      .populate('user', 'name phone')
+      .populate('user', 'name')
       .sort({ createdAt: -1 });
 
-    const normalized = pickups.map((p) => {
-      const obj = p.toObject();
-      obj.status = normalizeStatus(obj.status);
-      return obj;
-    });
+    const normalized = pickups
+      .filter((p) => nearby(req.rider, p))
+      .map((p) => {
+        const obj = p.toObject();
+        obj.status = normalizeStatus(obj.status);
+        return obj;
+      });
 
     res.json(normalized);
   } catch (error) {
@@ -68,61 +70,67 @@ router.post('/accept-pickup', async (req, res) => {
       return res.status(400).json({ message: 'pickupId is required' });
     }
 
-    const pickup = await Pickup.findOneAndUpdate(
-      {
-        _id: pickupId,
-        status: { $in: ['PENDING', 'pending'] },
-      },
-      {
-        $set: {
-          status: 'ACCEPTED',
-          rider: riderId,
+    const claimed = await db.transaction(async () => {
+      const pickup = await Pickup.findOneAndUpdate(
+        {
+          _id: pickupId,
+          rider: null,
+          'rejectedBy.rider': { $ne: riderId },
+          $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
+          status: { $in: ['PENDING', 'pending'] },
         },
-        $push: {
-          statusHistory: {
+        {
+          $set: {
             status: 'ACCEPTED',
-            timestamp: new Date(),
-            updatedBy: riderId,
-            actorRole: 'rider',
-            note: `Accepted by ${req.rider.name}`,
+            rider: riderId,
+          },
+          $push: {
+            statusHistory: {
+              status: 'ACCEPTED',
+              timestamp: new Date(),
+              updatedBy: riderId,
+              actorRole: 'rider',
+              note: `Accepted by ${req.rider.name}`,
+            },
           },
         },
-      },
-      { new: true }
-    )
-      .populate('user', 'name phone email')
-      .populate('rider', 'name phone vehicleNumber vehicleType rating');
+        { new: true },
+      )
+        .populate('user', 'name phone email')
+        .populate('rider', 'name phone vehicleNumber vehicleType rating');
 
-    if (!pickup) {
-      const existing = await Pickup.findById(pickupId);
-      if (!existing) {
-        return res.status(404).json({ message: 'Pickup request not found' });
-      }
-      return res.status(409).json({
-        message: `Pickup request is no longer available (current status: ${normalizeStatus(existing.status)})`,
-      });
-    }
-
-    const order = await Order.findOneAndUpdate(
-      { pickup: pickup._id },
-      {
-        $setOnInsert: {
-          pickup: pickup._id,
-          user: pickup.user._id,
-          rider: riderId,
-          scrapType: pickup.scrapType,
-          quantity: pickup.quantity,
-          address: pickup.address,
-          preferredDate: pickup.preferredDate,
-          preferredTime: pickup.preferredTime,
-          notes: pickup.notes,
+      if (!pickup) return null;
+      const rider = await Rider.findOneAndUpdate(
+        { _id: riderId, isAvailable: true, disabled: { $ne: true } },
+        { $inc: { totalPickups: 1 } },
+      );
+      if (!rider || !nearby(rider, pickup))
+        throw Object.assign(new Error('Unavailable'), { status: 409 });
+      const order = await Order.findOneAndUpdate(
+        { pickup: pickup._id },
+        {
+          $setOnInsert: {
+            pickup: pickup._id,
+            user: pickup.user._id,
+            scrapType: pickup.scrapType,
+            quantity: pickup.quantity,
+            address: pickup.address,
+            preferredDate: pickup.preferredDate,
+            preferredTime: pickup.preferredTime,
+            notes: pickup.notes,
+          },
+          $set: { status: 'ACCEPTED', rider: riderId },
         },
-        $set: { status: 'ACCEPTED', rider: riderId },
-      },
-      { upsert: true, new: true }
-    );
+        { upsert: true, new: true },
+      );
 
-    await Rider.findByIdAndUpdate(riderId, { $inc: { totalPickups: 1 } });
+      return { pickup, order };
+    });
+    if (!claimed)
+      return res
+        .status(409)
+        .json({ message: 'This pickup is no longer available. Refresh your requests.' });
+    const { pickup, order } = claimed;
 
     // Mark NEW_PICKUP_REQUEST notifications as handled for all riders
     await markPickupRequestNotificationsHandled(pickup._id);
@@ -141,7 +149,7 @@ router.post('/accept-pickup', async (req, res) => {
     emitToUser(pickup.user._id, 'pickup:status_updated', payload);
 
     // Notify available riders so incoming request card is removed everywhere
-    emitToAvailableRiders('pickup:accepted', payload);
+    emitToAvailableRiders('pickup:accepted', { pickupId: payload.pickupId });
 
     // Persist notification for customer
     await createNotification({
@@ -149,7 +157,7 @@ router.post('/accept-pickup', async (req, res) => {
       recipientRole: 'user',
       type: 'PICKUP_ACCEPTED',
       title: 'Rider Assigned!',
-      message: `${req.rider.name} (${req.rider.vehicleType.replace('_', ' ')}) accepted your ${pickup.scrapType} pickup.`,
+      message: `${req.rider.name} (${(req.rider.vehicleType || 'rider').replace('_', ' ')}) accepted your ${pickup.scrapType} pickup.`,
       pickupId: pickup._id,
       metadata: {
         status: 'ACCEPTED',
@@ -165,6 +173,8 @@ router.post('/accept-pickup', async (req, res) => {
       order,
     });
   } catch (error) {
+    if (error.status === 409)
+      return res.status(409).json({ message: 'Go online near the pickup before accepting.' });
     console.error('Error accepting pickup:', error);
     res.status(500).json({
       message: 'Failed to accept pickup request',
@@ -196,15 +206,23 @@ const handleRejectPickup = async (req, res) => {
     }
 
     const alreadyRejected = (pickup.rejectedBy || []).some(
-      (r) => r.rider.toString() === riderId.toString()
+      (r) => r.rider.toString() === riderId.toString(),
     );
     if (!alreadyRejected) {
-      pickup.rejectedBy.push({
-        rider: riderId,
-        rejectedAt: new Date(),
-        reason: reason || 'Rider declined',
-      });
-      await pickup.save();
+      const changed = await Pickup.updateOne(
+        { _id: pickupId, status: pickup.status, 'rejectedBy.rider': { $ne: riderId } },
+        {
+          $push: {
+            rejectedBy: {
+              rider: riderId,
+              rejectedAt: new Date(),
+              reason: reason || 'Rider declined',
+            },
+          },
+        },
+      );
+      if (!changed.modifiedCount)
+        return res.status(409).json({ message: 'Request changed. Refresh your list.' });
     }
 
     // Mark this rider's NEW_PICKUP_REQUEST notification as read
@@ -216,7 +234,7 @@ const handleRejectPickup = async (req, res) => {
         type: 'NEW_PICKUP_REQUEST',
         isRead: false,
       },
-      { $set: { isRead: true, readAt: new Date() } }
+      { $set: { isRead: true, readAt: new Date() } },
     );
 
     const unreadCount = await getUnreadCount(riderId, 'rider');
@@ -247,88 +265,101 @@ router.post('/decline-pickup', handleRejectPickup);
 
 // Helper to execute a validated status transition
 const applyLifecycleTransition = async ({ pickupId, rider, nextStatus, actualWeight, notes }) => {
-  const pickup = await Pickup.findById(pickupId).populate('user', 'name phone');
-  if (!pickup) {
-    return { statusCode: 404, error: 'Pickup request not found' };
-  }
+  const result = await db.transaction(async () => {
+    const pickup = await Pickup.findById(pickupId).populate('user', 'name phone');
+    if (!pickup) {
+      return { statusCode: 404, error: 'Pickup request not found' };
+    }
 
-  if (!pickup.rider || pickup.rider.toString() !== rider._id.toString()) {
-    return { statusCode: 403, error: 'Not authorized to update this pickup' };
-  }
+    if (!pickup.rider || pickup.rider.toString() !== rider._id.toString()) {
+      return { statusCode: 403, error: 'Not authorized to update this pickup' };
+    }
 
-  const currentStatus = normalizeStatus(pickup.status);
-  const targetStatus = normalizeStatus(nextStatus);
+    const currentStatus = normalizeStatus(pickup.status);
+    const targetStatus = normalizeStatus(nextStatus);
 
-  if (!canTransition(currentStatus, targetStatus)) {
-    return {
-      statusCode: 400,
-      error: `Invalid status transition from ${currentStatus} to ${targetStatus}`,
-    };
-  }
-
-  let valuation = null;
-  if (targetStatus === 'COMPLETED') {
-    const weightNum = Number(actualWeight);
-    if (!weightNum || weightNum <= 0) {
+    if (!canTransition(currentStatus, targetStatus)) {
       return {
         statusCode: 400,
-        error: 'Valid actualWeight (kg) greater than 0 is required to complete pickup',
+        error: `Invalid status transition from ${currentStatus} to ${targetStatus}`,
       };
     }
-    valuation = calculateValuationAndRewards(pickup.scrapType, weightNum);
-    pickup.actualWeight = weightNum;
-    pickup.amount = valuation.customerAmount;
-    pickup.riderFee = valuation.riderFee;
-    pickup.rewardPoints = valuation.totalPoints;
-  }
 
-  if (notes !== undefined && notes !== '') {
-    pickup.notes = notes;
-  }
+    let valuation = null;
+    if (targetStatus === 'COMPLETED') {
+      const weightNum = Number(actualWeight);
+      if (!Number.isFinite(weightNum) || weightNum > 100000 || weightNum <= 0) {
+        return {
+          statusCode: 400,
+          error: 'Valid actualWeight (kg) greater than 0 is required to complete pickup',
+        };
+      }
+      valuation = calculateValuationAndRewards(pickup.scrapType, weightNum);
+      pickup.actualWeight = weightNum;
+      pickup.amount = valuation.customerAmount;
+      pickup.riderFee = valuation.riderFee;
+      pickup.rewardPoints = valuation.totalPoints;
+    }
 
-  pickup.status = targetStatus;
-  pickup.statusHistory.push({
-    status: targetStatus,
-    timestamp: new Date(),
-    updatedBy: rider._id,
-    actorRole: 'rider',
-    note: notes || `Status updated to ${targetStatus.replace(/_/g, ' ')}`,
-  });
+    if (notes !== undefined && notes !== '') {
+      pickup.notes = notes;
+    }
 
-  await pickup.save();
+    pickup.status = targetStatus;
+    pickup.statusHistory.push({
+      status: targetStatus,
+      timestamp: new Date(),
+      updatedBy: rider._id,
+      actorRole: 'rider',
+      note: notes || `Status updated to ${targetStatus.replace(/_/g, ' ')}`,
+    });
 
-  const orderUpdate = { status: targetStatus };
-  if (notes !== undefined && notes !== '') orderUpdate.notes = notes;
-  if (valuation) {
-    orderUpdate.actualWeight = pickup.actualWeight;
-    orderUpdate.amount = valuation.customerAmount;
-    orderUpdate.riderFee = valuation.riderFee;
-    orderUpdate.rewardPoints = valuation.totalPoints;
-  }
+    await pickup.save();
 
-  const order = await Order.findOneAndUpdate(
-    { pickup: pickup._id },
-    { $set: orderUpdate },
-    { new: true }
-  );
+    const orderUpdate = { status: targetStatus };
+    if (notes !== undefined && notes !== '') orderUpdate.notes = notes;
+    if (valuation) {
+      orderUpdate.actualWeight = pickup.actualWeight;
+      orderUpdate.amount = valuation.customerAmount;
+      orderUpdate.riderFee = valuation.riderFee;
+      orderUpdate.rewardPoints = valuation.totalPoints;
+    }
 
-  if (targetStatus === 'COMPLETED' && valuation) {
-    await Promise.all([
-      User.findByIdAndUpdate(pickup.user._id, {
+    const order = await Order.findOneAndUpdate(
+      { pickup: pickup._id },
+      {
+        $set: orderUpdate,
+        $setOnInsert: {
+          rider: rider._id,
+          user: pickup.user._id,
+          address: pickup.address,
+          scrapType: pickup.scrapType,
+          quantity: pickup.quantity,
+          preferredDate: pickup.preferredDate,
+          preferredTime: pickup.preferredTime,
+        },
+      },
+      { new: true, upsert: true },
+    );
+
+    if (targetStatus === 'COMPLETED' && valuation) {
+      await User.findByIdAndUpdate(pickup.user._id, {
         $inc: {
           walletBalance: valuation.customerAmount,
           rewardPoints: valuation.totalPoints,
         },
-      }),
-      Rider.findByIdAndUpdate(rider._id, {
+      });
+      await Rider.findByIdAndUpdate(rider._id, {
         $inc: {
           completedPickups: 1,
           rewardPoints: valuation.totalPoints,
         },
-      }),
-    ]);
-  }
-
+      });
+    }
+    return { pickup, order, valuation, targetStatus };
+  });
+  if (result.error) return result;
+  const { pickup, order, valuation, targetStatus } = result;
   const populatedPickup = await Pickup.findById(pickup._id)
     .populate('user', 'name phone')
     .populate('rider', 'name phone vehicleNumber vehicleType rating');
@@ -445,6 +476,11 @@ router.get('/orders', async (req, res) => {
       })
       .populate('user', 'name phone');
 
+    // Older failed accepts can have an assignment without an Order. Keep it actionable.
+    const missing = await Pickup.find({
+      rider: riderId,
+      _id: { $nin: orders.map((o) => o.pickup?._id).filter(Boolean) },
+    }).populate('user', 'name phone');
     const normalized = orders.map((o) => {
       const obj = o.toObject();
       obj.status = normalizeStatus(obj.status);
@@ -454,6 +490,8 @@ router.get('/orders', async (req, res) => {
       return obj;
     });
 
+    for (const p of missing)
+      normalized.push({ ...p.toObject(), pickup: p, status: normalizeStatus(p.status) });
     res.json(normalized);
   } catch (error) {
     console.error('Error fetching orders:', error);
@@ -476,16 +514,17 @@ router.get('/statistics', async (req, res) => {
 
     const completedOrders = allOrders.filter((o) => normalizeStatus(o.status) === 'COMPLETED');
     const todayCompletedOrders = completedOrders.filter(
-      (o) => new Date(o.updatedAt || o.createdAt) >= today
+      (o) => new Date(o.updatedAt || o.createdAt) >= today,
     );
 
-    const calcFee = (o) => o.riderFee || (o.actualWeight ? Math.max(20, Math.round(o.actualWeight * 3)) : 20);
+    const calcFee = (o) =>
+      o.riderFee || (o.actualWeight ? Math.max(20, Math.round(o.actualWeight * 3)) : 20);
 
     const todayEarnings = todayCompletedOrders.reduce((sum, o) => sum + calcFee(o), 0);
     const totalEarnings = completedOrders.reduce((sum, o) => sum + calcFee(o), 0);
     const totalWeight = completedOrders.reduce((sum, o) => sum + (o.actualWeight || 0), 0);
     const activePickups = allPickups.filter((p) =>
-      ACTIVE_PICKUP_STATUSES.includes(normalizeStatus(p.status))
+      ACTIVE_PICKUP_STATUSES.includes(normalizeStatus(p.status)),
     ).length;
 
     res.json({

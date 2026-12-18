@@ -1,0 +1,613 @@
+﻿/* Shared layout constraints for both dashboard shells. */
+#root :is(.user-main, .rider-main) {
+  min-width: 0;
+  padding-block: clamp(16px, 3vw, 40px);
+  margin-block: 0;
+}
+#root
+  :is(.user-main, .rider-main)
+  :where(section, article, div, form, fieldset, label, input, select, textarea) {
+  min-inline-size: 0;
+}
+#root :is(.access, .operations, .user-main, .rider-main) :is(input, select, textarea, button) {
+  max-inline-size: 100%;
+}
+#root :is(.user-main, .rider-main, .access, .operations) button {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+#root :is(.user-home, .rider-home) .profile-section {
+  width: 100%;
+  max-width: 1060px;
+  margin: auto;
+  padding: clamp(16px, 3vw, 36px);
+  overflow-wrap: normal;
+  container-type: inline-size;
+}
+#root .profile-section .profile-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  text-align: left;
+  gap: 18px;
+  padding: 0 0 24px;
+  margin: 0 0 24px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  border-bottom: 1px solid var(--edge);
+}
+#root .profile-avatar {
+  width: 64px;
+  height: 64px;
+  margin: 0;
+  background: #def3e6;
+  border-radius: 50%;
+}
+#root .profile-avatar i {
+  color: #086746;
+  font-size: 27px;
+}
+#root .profile-header .profile-info {
+  width: auto;
+  text-align: left;
+  margin: 0;
+}
+#root .profile-info h2 {
+  font-size: clamp(22px, 3vw, 29px);
+  line-height: 1.2;
+  color: var(--ink);
+  margin: 0 0 5px;
+  overflow-wrap: anywhere;
+}
+#root .member-since {
+  color: var(--sub);
+  font-size: 14px;
+  line-height: 1.5;
+}
+#root .profile-header .header-buttons {
+  display: flex;
+  flex-flow: row wrap;
+  width: auto;
+  gap: 10px;
+  justify-content: flex-start;
+  margin: 0;
+}
+#root .header-buttons .edit-button {
+  display: inline-flex;
+  width: auto;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  gap: 8px;
+  padding: 10px 16px;
+  font-size: 14px;
+  line-height: 1.4;
+  border: 1px solid var(--edge);
+  color: var(--green);
+  background: var(--paper);
+  border-radius: 10px;
+}
+#root .header-buttons .edit-button:first-child {
+  color: white;
+  background: #07543c;
+  border-color: #07543c;
+}
+#root .header-buttons .edit-button.logout {
+  color: #ae2929;
+  background: #fff4f3;
+  border-color: #f5d4d1;
+}
+#root .header-buttons .edit-button:hover {
+  box-shadow: 0 0 0 2px var(--edge);
+}
+#root .profile-content {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+#root .profile-content :is(.info-section, .stats-section, .form-section) {
+  background: var(--wash);
+  color: var(--ink);
+  padding: clamp(14px, 2.5vw, 26px);
+  border-radius: 14px;
+  margin: 0 0 18px;
+}
+#root .profile-content h3 {
+  color: var(--ink);
+  margin: 0 0 16px;
+  font-size: 18px;
+  font-weight: 650;
+}
+#root .profile-section .info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  gap: 18px;
+}
+#root .profile-section .info-item {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 0;
+  background: none;
+  text-align: left;
+}
+#root .profile-section .info-item .label {
+  color: var(--sub);
+}
+#root .profile-section .info-item .value {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+#root .profile-section .stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 12px;
+  margin: 0;
+}
+#root .profile-section .stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 18px 10px;
+}
+#root .profile-section .stat-label {
+  color: var(--sub);
+}
+@container (max-width: 780px) {
+  #root .profile-section .profile-header {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  #root .profile-header .header-buttons {
+    grid-column: 1/-1;
+  }
+  #root .header-buttons .edit-button {
+    flex: 1 0 auto;
+  }
+}
+@container (max-width: 495px) {
+  #root .profile-header .header-buttons {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  #root .profile-avatar {
+    width: 48px;
+    height: 48px;
+  }
+  #root .profile-section .profile-header {
+    gap: 12px;
+  }
+}
+#root
+  :is(
+    .form-row,
+    .history-item-details,
+    .incoming-cards-grid,
+    .dashboard-grid,
+    .active-orders-grid
+  ) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+}
+#root
+  :is(
+    .history-header,
+    .history-item-header,
+    .history-tabs,
+    .order-tabs,
+    .orders-header,
+    .success-actions,
+    .notification-actions,
+    .quick-actions,
+    .active-order-card__top,
+    .notif-dropdown__header
+  ) {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#root
+  :is(
+    .history-item,
+    .order-card,
+    .incoming-request-card,
+    .active-order-card,
+    .detail-group,
+    .notif-item,
+    .pickup-details,
+    .ledger article,
+    .profile-info,
+    .order-info
+  ) {
+  overflow-wrap: anywhere;
+}
+#root :is(.history-tabs, .order-tabs) button {
+  flex: 1 0 auto;
+  white-space: normal;
+}
+#root
+  :is(.modal-content, .notification-content, .notification-modal-overlay > .notification-modal) {
+  max-width: min(560px, calc(100vw - 28px));
+  max-height: calc(100dvh - 36px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#root .notif-dropdown {
+  max-height: calc(100dvh - 120px);
+  overflow: auto;
+}
+#root .operations article {
+  min-width: min(145px, 100%);
+}
+#root .access form {
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+#root .access label {
+  min-width: 0;
+}
+#root .access input {
+  width: 100%;
+}
+#root .pickup-stepper {
+  container-type: inline-size;
+}
+@container (max-width: 555px) {
+  #root .stepper-node {
+    min-width: 0;
+    flex: 0 0 calc(25% - 4px);
+  }
+  #root .stepper-node:nth-child(4) .stepper-line {
+    display: none;
+  }
+  #root .stepper-label {
+    white-space: normal;
+    overflow-wrap: normal;
+  }
+}
+#root .pickup-stepper {
+  flex-wrap: wrap;
+  row-gap: 14px;
+}
+@media (max-width: 1050px) {
+  #root :is(.user-nav, .rider-nav) {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    height: auto;
+    padding: 14px 12px;
+  }
+  #root .nav-links {
+    display: flex;
+    flex-flow: row wrap;
+    justify-content: center;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+  }
+  #root .nav-links .nav-button {
+    flex: none;
+    min-height: 42px;
+    width: auto;
+    white-space: nowrap;
+  }
+  #root .notif-dropdown {
+    position: fixed;
+    inset: 12px 12px auto auto;
+    max-height: calc(100dvh - 24px);
+  }
+}
+@media (max-width: 680px) {
+  #root :is(.user-main, .rider-main) {
+    padding: 16px 12px;
+  }
+  #root :is(.history-container, .request-pickup-container, .rider-orders, .dashboard-content) {
+    padding: 0;
+    width: 100%;
+    margin: 0;
+  }
+  #root
+    :is(
+      .request-pickup-form,
+      .history-item,
+      .active-order-card,
+      .incoming-request-card,
+      .order-card,
+      .modal-body,
+      .notification-body,
+      .notification-content
+    ) {
+    padding: 16px;
+  }
+  #root
+    :is(
+      .form-row,
+      .history-item-details,
+      .incoming-cards-grid,
+      .dashboard-grid,
+      .active-orders-grid
+    ) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #root
+    :is(.request-pickup-form, .profile-content, .modal-body)
+    :is(input:not([type='checkbox']), select, textarea) {
+    width: 100%;
+    font-size: 16px;
+  }
+  #root
+    :is(.history-header, .search-bar, .quick-actions, .orders-header, .history-tabs, .order-tabs) {
+    width: 100%;
+    max-width: 100%;
+  }
+  #root :is(.quick-actions, .success-actions, .notification-actions, .incoming-card__actions) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  }
+  #root
+    :is(.quick-actions, .success-actions, .notification-actions, .incoming-card__actions)
+    button {
+    width: 100%;
+    margin: 0;
+    flex-direction: row;
+    min-height: 44px;
+    padding: 12px;
+  }
+  #root .dashboard-content .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  #root .dashboard-content .stat-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+    padding: 14px;
+  }
+  #root .stat-card .stat-content {
+    margin: 0;
+    text-align: left;
+  }
+  #root .stat-card .stat-value {
+    font-size: clamp(18px, 5vw, 24px);
+  }
+  #root .arrival header {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  #root .operations article {
+    padding: 12px;
+  }
+}
+@media (max-width: 360px) {
+  #root .arrival header strong {
+    font-size: 18px;
+  }
+  #root .arrival h1 {
+    font-size: 42px;
+  }
+  #root .access {
+    padding: 14px;
+  }
+  #root .nav-links .nav-button {
+    padding: 8px;
+    font-size: 13px;
+  }
+}
+
+#root .notif-badge {
+  right: 0;
+  top: 0;
+  transform: translateY(-35%);
+  font-size: 11px;
+}
+#root .inbox-close {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--wash);
+  color: var(--ink);
+}
+#root .notif-item__top {
+  flex-wrap: wrap;
+}
+#root .notif-item__content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#root .notif-dropdown__list {
+  max-height: min(54dvh, 420px);
+}
+#root .notification-modal-overlay > .notification-modal {
+  position: relative;
+  inset: auto;
+  background: var(--paper);
+  color: var(--ink);
+  display: block;
+  width: 100%;
+}
+#root .operations [role='alert']:empty {
+  display: none;
+}
+@media (max-width: 680px) {
+  #root :is(.user-nav, .rider-nav) {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+  }
+  #root .nav-links {
+    display: contents;
+  }
+  #root .nav-brand {
+    grid-column: 1;
+    grid-row: 1;
+    text-align: left;
+    justify-self: start;
+    margin: 0;
+  }
+  #root .nav-brand h1 {
+    font-size: clamp(18px, 5vw, 22px);
+  }
+  #root .notif-inbox {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  #root .nav-links .theme {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  #root .nav-links .logout-nav-btn {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  #root .nav-links .nav-button:not(.theme, .logout-nav-btn) {
+    grid-column: 1/-1;
+    white-space: normal;
+    line-height: 1.25;
+    padding: 7px 4px;
+    width: 100%;
+    justify-content: center;
+  }
+  #root .user-nav .nav-brand {
+    grid-column: 1/5;
+  }
+  #root .user-nav .notif-inbox {
+    grid-column: 5;
+    justify-self: end;
+  }
+  #root .user-nav .theme {
+    grid-column: 6;
+    justify-self: end;
+  }
+  #root .user-nav .nav-links .nav-button:not(.theme) {
+    grid-column: span 2;
+  }
+  #root .rider-nav .nav-brand {
+    grid-column: 1/4;
+  }
+  #root .rider-nav .notif-inbox {
+    grid-column: 4;
+    justify-self: end;
+  }
+  #root .rider-nav .theme {
+    grid-column: 5;
+    justify-self: end;
+  }
+  #root .rider-nav .logout-nav-btn {
+    grid-column: 6;
+    justify-self: end;
+    width: 40px;
+  }
+  #root .rider-nav .nav-links .nav-button:not(.theme, .logout-nav-btn) {
+    grid-column: span 2;
+  }
+  #root .nav-links .nav-button:not(.theme, .logout-nav-btn) i {
+    display: none;
+  }
+  #root .nav-links .nav-button {
+    margin: 0;
+    font-size: 13px;
+  }
+}
+
+#root .rider-hero-bar .avail-text {
+  color: #d8f7da;
+}
+#root:has(.incoming-dialog-backdrop, .notification-modal-overlay, .modal-overlay)
+  .eco-toast-container {
+  visibility: hidden;
+}
+#root .notification-actions button {
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 15px;
+  line-height: 1.4;
+  border-radius: 10px;
+  min-height: 44px;
+}
+#root .notification-actions .decline-btn {
+  background: #aa302d;
+  color: white;
+}
+#root .notification-actions .later-btn {
+  color: var(--ink);
+  background: var(--wash);
+}
+#root .request-pickup-form .submit-button,
+#root .history-tabs .tab-button.active {
+  background: #07543c;
+  color: white;
+}
+#root .history-tabs .tab-button:not(.active) {
+  color: var(--sub);
+}
+#root .notif-mark-all {
+  color: var(--green);
+}
+#root .notif-dropdown__header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+#root .notif-dropdown__header .inbox-close {
+  grid-row: 1;
+  grid-column: 2;
+}
+#root .notif-dropdown__header .notif-mark-all {
+  justify-self: start;
+}
+@media (max-width: 680px) {
+  #root .nav-links .nav-button:has(.nav-count-pill) {
+    position: relative;
+  }
+  #root .nav-button .nav-count-pill {
+    position: absolute;
+    right: 0;
+    top: -6px;
+    margin: 0;
+  }
+  #root :is(.history-header, .request-pickup-header, .orders-header) h2 {
+    font-size: 24px;
+    line-height: 1.24;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  #root .history-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    padding: 0 0 12px;
+  }
+  #root .history-tabs .tab-button {
+    padding: 10px 6px;
+    font-size: 14px;
+    min-width: 0;
+  }
+  #root .history-tabs .tab-button:last-child {
+    grid-column: 1/-1;
+  }
+  #root .dashboard-content .stat-card:last-child:nth-child(odd) {
+    grid-column: 1/-1;
+    flex-direction: row;
+    align-items: center;
+  }
+  #root .section-header {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  #root .section-header h3 {
+    font-size: 19px;
+    line-height: 1.3;
+  }
+  #root .profile-content .form-section {
+    padding: 12px;
+  }
+}

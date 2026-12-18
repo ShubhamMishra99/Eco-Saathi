@@ -1,0 +1,473 @@
+﻿body {
+  --ink: #103b30;
+  --sub: #50675e;
+  --paper: #fff;
+  --wash: #f4f8f5;
+  --edge: #dce7df;
+  --green: #086746;
+  background: var(--wash);
+  color: var(--ink);
+  font-family: Inter, system-ui, sans-serif;
+}
+body.dark-theme {
+  --ink: #ecfff4;
+  --sub: #bdd1c6;
+  --paper: #152f28;
+  --wash: #0b211c;
+  --edge: #34554b;
+  --green: #85e0ae;
+  color-scheme: dark;
+}
+#root :focus-visible {
+  outline: 3px solid #da951d;
+  outline-offset: 3px;
+}
+#root button:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+#root :is(.arrival, .access, .operations) {
+  color: var(--ink);
+  background: var(--wash);
+  min-height: 100svh;
+  padding: clamp(22px, 5vw, 78px);
+  margin: auto;
+  max-width: 1460px;
+  line-height: 1.55;
+}
+#root .arrival {
+  padding-top: 28px;
+}
+.arrival header,
+.arrival section,
+.arrival footer,
+.operations section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+}
+.arrival header {
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 22px;
+}
+.arrival header strong {
+  font:
+    800 26px 'Plus Jakarta Sans',
+    sans-serif;
+  letter-spacing: -1px;
+}
+.arrival header strong:before {
+  content: '';
+  display: inline-block;
+  width: 25px;
+  height: 22px;
+  border-radius: 90% 0;
+  background: #36a268;
+  margin-right: 9px;
+}
+.arrival section {
+  padding: clamp(32px, 5vw, 80px) 0;
+}
+.arrival section div {
+  flex: 1;
+}
+.arrival svg {
+  width: 46%;
+}
+#root :is(.arrival, .access, .operations) :is(a, button),
+#root .pin {
+  color: var(--green);
+  font-weight: 650;
+  background: none;
+  border: none;
+}
+#root :is(.arrival, .access) small {
+  font-weight: 750;
+  letter-spacing: 0.15em;
+  color: var(--green);
+  font-size: 12px;
+}
+#root .arrival h1 {
+  font:
+    800 clamp(48px, 6.1vw, 96px)/1.04 'Plus Jakarta Sans',
+    sans-serif;
+  letter-spacing: -0.065em;
+  color: var(--ink);
+  margin: 18px 0;
+}
+.arrival em {
+  font-style: normal;
+  color: var(--green);
+}
+#root .arrival p {
+  font-size: clamp(16px, 1.4vw, 21px);
+  color: var(--sub);
+  max-width: 490px;
+  margin: 24px 0 30px;
+}
+#root :is(.arrival, .access) .go {
+  background: #07543c;
+  color: white;
+  padding: 15px 24px;
+  border-radius: 12px;
+  display: inline-block;
+  transition: 0.2s;
+}
+#root :is(.arrival, .access) .go:hover {
+  background: #087753;
+  transform: translateY(-2px);
+}
+#root .arrival footer {
+  background: none;
+  padding: 25px 0;
+  border-top: 1px solid var(--edge);
+  align-items: start;
+  text-align: left;
+  color: var(--sub);
+  margin: 0;
+}
+.arrival article {
+  flex: 1;
+}
+#root :is(.arrival, .operations) h2 {
+  font-weight: 700;
+  font-size: 20px;
+  margin: 6px 0;
+  color: var(--ink);
+  text-transform: capitalize;
+}
+.access form,
+.operations article,
+.skeleton {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  padding: clamp(20px, 3vw, 42px);
+  border-radius: 22px;
+  box-shadow: 0 12px 42px #13473109;
+}
+.access form,
+.skeleton {
+  display: grid;
+  gap: 17px;
+  max-width: 460px;
+  margin: 4vh auto;
+  font-size: 14px;
+}
+#root :is(.access, .operations) h1 {
+  font-weight: 750;
+  font-size: 32px;
+  letter-spacing: -1px;
+  color: var(--ink);
+}
+.access label {
+  font-weight: 600;
+}
+#root .access :is(input, select) {
+  background: var(--wash);
+  color: var(--ink);
+  display: block;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--edge);
+  width: 100%;
+  margin-top: 6px;
+  font-size: 16px;
+}
+.access [role='alert'],
+.operations [role='alert'] {
+  padding: 12px;
+  background: #fff2d8;
+  color: #673b09;
+  border-radius: 10px;
+}
+.operations article {
+  padding: 16px;
+  overflow-wrap: anywhere;
+  margin: 8px 0;
+  flex: 1;
+}
+.operations section {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.operations button {
+  margin: 8px;
+}
+#root :is(.user-home, .rider-home) {
+  background: var(--wash);
+  color: var(--ink);
+  font-family: Inter, sans-serif;
+}
+#root :is(.user-nav, .rider-nav) {
+  background: var(--paper);
+  color: var(--ink);
+  border-bottom: 1px solid var(--edge);
+  box-shadow: none;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+#root .nav-links {
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+#root .nav-links .nav-button {
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 10px;
+  box-shadow: none;
+  padding: 10px 13px;
+  font-weight: 600;
+}
+#root .nav-links .nav-button:is(.active, :hover) {
+  background: #07543c;
+  color: white;
+}
+#root :is(.user-main, .rider-main) {
+  max-width: 1260px;
+  margin-inline: auto;
+  width: 100%;
+  padding-inline: clamp(16px, 4vw, 56px);
+}
+#root
+  :is(.user-home, .rider-home)
+  :is(
+    .stat-card,
+    .order-card,
+    .recent-order-row,
+    .pickup-card,
+    .profile-card,
+    .request-form,
+    .history-card,
+    .rewards-card,
+    .price-card,
+    .profile-section
+  ) {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  box-shadow: 0 4px 20px #12372a06;
+  border-radius: 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#root :is(.eco-hero-card, .rider-hero-bar) {
+  background: #074432;
+  color: white;
+  border-radius: 22px;
+  padding: clamp(20px, 3vw, 40px);
+  box-shadow: none;
+}
+#root :is(.eco-hero-card, .rider-hero-bar) :is(h1, h2, p, .eco-live-indicator) {
+  color: #effff5;
+}
+#root .eco-hero-card .eco-schedule-cta,
+#root .accept-btn {
+  background: #c5f581;
+  color: #123a25;
+  border: 0;
+  box-shadow: none;
+}
+#root .stat-card .stat-icon {
+  background: #e0f4e7;
+  color: #096344;
+  border-radius: 14px;
+}
+#root .stat-card :is(.stat-value, h3) {
+  color: var(--ink);
+}
+#root .google-link {
+  margin: 15px auto;
+  display: grid;
+  gap: 8px;
+  justify-content: center;
+}
+@media (max-width: 760px) {
+  .arrival section,
+  .arrival footer {
+    flex-direction: column;
+  }
+  .arrival svg {
+    width: 100%;
+    max-width: 430px;
+  }
+  .arrival header {
+    gap: 8px;
+  }
+  .arrival header strong {
+    font-size: 21px;
+  }
+  .arrival header a {
+    font-size: 14px;
+  }
+  #root :is(.user-nav, .rider-nav) {
+    position: relative;
+    justify-content: center;
+    padding: 12px;
+  }
+  #root .nav-links {
+    display: flex;
+    justify-content: center;
+    flex-direction: row;
+    width: 100%;
+  }
+  #root .nav-links .nav-button {
+    width: auto;
+    font-size: 13px;
+    padding: 9px;
+  }
+  #root :is(.stats-grid, .quick-actions, .order-tabs, .rider-hero-bar) {
+    flex-wrap: wrap;
+    grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  }
+  #root :is(.user-main, .rider-main) {
+    padding-top: 16px;
+    min-width: 0;
+  }
+  #root .dashboard-content {
+    padding: 0;
+    min-width: 0;
+  }
+  #root .stat-card {
+    padding: 12px;
+    flex-wrap: wrap;
+  }
+  #root .arrival footer {
+    gap: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+#root .ledger {
+  max-width: 800px;
+  margin: auto;
+  color: var(--ink);
+}
+.ledger h2 {
+  font-size: 30px;
+  font-weight: 750;
+}
+.ledger p,
+.ledger label {
+  display: block;
+  color: var(--sub);
+  margin: 14px 0;
+}
+.ledger select {
+  background: var(--paper);
+  padding: 10px;
+  border-radius: 10px;
+}
+.ledger article,
+.eco-end {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 18px 24px;
+  margin: 10px 0;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  text-transform: capitalize;
+}
+#root .eco-end {
+  padding: 24px 6vw;
+  border-radius: 0;
+  margin: 32px 0 0;
+}
+#root .eco-end :is(a, button),
+#root .nav-brand h1 {
+  color: var(--green);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+}
+#root .nav-brand h1 {
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  font-size: 23px;
+}
+
+#root .eco-toast-container {
+  top: auto;
+  bottom: 18px;
+  right: 16px;
+}
+#root .eco-toast {
+  pointer-events: none;
+}
+#root .eco-toast__close {
+  pointer-events: auto;
+}
+#root .pin {
+  padding: 10px 8px;
+  margin: 6px 6px 10px 0;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+}
+@media (max-width: 760px) {
+  #root .eco-toast:nth-child(n + 2) {
+    display: none;
+  }
+}
+
+#root .nav-brand h1 {
+  font-family: Inter, system-ui, sans-serif;
+}
+#root .dashboard-content .eco-hero-card,
+#root .dashboard-content .rider-hero-bar {
+  background: #074432 !important;
+}
+#root .eco-hero-card .quick-actions .primary {
+  background: #c5f581 !important;
+  color: #133427 !important;
+}
+#root .eco-hero-card h2 {
+  font:
+    700 clamp(22px, 3vw, 32px)/1.25 Inter,
+    system-ui,
+    sans-serif;
+  margin-block: 12px;
+}
+#root .dashboard-content .stat-icon {
+  color: #07543c !important;
+}
+#root .dashboard-content .stat-icon i {
+  font-size: 20px;
+  color: inherit;
+}
+#root .nav-links .nav-button.theme {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  width: 40px;
+}
+#root .nav-links .nav-button.theme i {
+  color: var(--green);
+}
+#root .nav-links .nav-button.theme:hover i {
+  color: white;
+}
+#root .nav-links .nav-button.active {
+  background: #07543c !important;
+  color: white !important;
+}
+#root .eco-toast-container .eco-toast {
+  background: var(--paper);
+  color: var(--ink);
+}
+#root .eco-toast :is(.eco-toast__title, .eco-toast__msg) {
+  color: var(--ink);
+}
+
+#root .eco-hero-card .quick-actions button i {
+  color: inherit !important;
+}

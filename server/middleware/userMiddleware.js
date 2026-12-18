@@ -1,94 +1,32 @@
-const jwt = require('jsonwebtoken');
-const Rider = require('../models/Rider');
-const User = require('../models/User');
-
-const extractToken = (req) => {
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
-    return req.headers.authorization.split(' ')[1];
-  }
-  return null;
-};
-
-const protectUser = async (req, res, next) => {
-  const token = extractToken(req);
-  if (!token) {
-    return res.status(401).json({ message: 'Not authorized, no token' });
-  }
-
+﻿const jwt = require('jsonwebtoken');
+const models = { user: require('../models/User'), rider: require('../models/Rider') };
+async function authenticate(token) {
+  const {
+    id,
+    role,
+    version = 0,
+    exp,
+  } = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+  if (!Object.hasOwn(models, role) || !exp) throw Error();
+  const doc = await models[role].findById(id).select('-password');
+  if (!doc || doc.disabled || doc.version !== version) throw Error();
+  return { id, role, doc, exp };
+}
+const protect = (role) => async (req, res, next) => {
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = await User.findById(decoded.id).select('-password');
-    if (!req.user) {
-      return res.status(401).json({ message: 'Not authorized, user not found' });
-    }
+    const actor = await authenticate(req.headers.authorization?.match(/^Bearer (.+)$/)?.[1]);
+    if (role && role !== actor.role)
+      return res.status(403).json({ message: 'Sign in with the correct account type.' });
+    req.actor = actor;
+    req[actor.role] = actor.doc;
     next();
-  } catch (error) {
-    return res.status(401).json({ message: 'Not authorized, token failed' });
+  } catch {
+    return res.status(401).json({ message: 'Session expired. Please sign in again.' });
   }
 };
-
-const protectRider = async (req, res, next) => {
-  const token = extractToken(req);
-  if (!token) {
-    return res.status(401).json({ message: 'Not authorized, no token' });
-  }
-
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.rider = await Rider.findById(decoded.id).select('-password');
-    if (!req.rider) {
-      return res.status(401).json({ message: 'Not authorized, rider not found' });
-    }
-    next();
-  } catch (error) {
-    return res.status(401).json({ message: 'Not authorized, token failed' });
-  }
+module.exports = {
+  authenticate,
+  protectAny: protect(),
+  protectUser: protect('user'),
+  protectRider: protect('rider'),
 };
-
-const protectAny = async (req, res, next) => {
-  const token = extractToken(req);
-  if (!token) {
-    return res.status(401).json({ message: 'Not authorized, no token' });
-  }
-
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const roleHint = req.headers['x-role'] || req.query.role || decoded.role;
-
-    if (roleHint === 'rider') {
-      const rider = await Rider.findById(decoded.id).select('-password');
-      if (!rider) {
-        return res.status(401).json({ message: 'Not authorized, rider not found' });
-      }
-      req.actor = { id: rider._id.toString(), role: 'rider', doc: rider };
-      return next();
-    }
-
-    if (roleHint === 'user') {
-      const user = await User.findById(decoded.id).select('-password');
-      if (!user) {
-        return res.status(401).json({ message: 'Not authorized, user not found' });
-      }
-      req.actor = { id: user._id.toString(), role: 'user', doc: user };
-      return next();
-    }
-
-    const user = await User.findById(decoded.id).select('-password');
-    if (user) {
-      req.actor = { id: user._id.toString(), role: 'user', doc: user };
-      return next();
-    }
-
-    const rider = await Rider.findById(decoded.id).select('-password');
-    if (rider) {
-      req.actor = { id: rider._id.toString(), role: 'rider', doc: rider };
-      return next();
-    }
-
-    return res.status(401).json({ message: 'Not authorized, account not found' });
-  } catch (error) {
-    return res.status(401).json({ message: 'Not authorized, token failed' });
-  }
-};
-
-module.exports = { protectRider, protectUser, protectAny };

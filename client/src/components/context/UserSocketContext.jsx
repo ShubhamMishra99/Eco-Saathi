@@ -75,10 +75,15 @@ export const UserSocketProvider = ({ children }) => {
         setNotifications(nData.notifications || []);
         setUnreadCount(nData.unreadCount || 0);
       }
-    } catch (err) {
-      console.error('Error syncing user data:', err);
+    } catch {
+      if (document.visibilityState === 'visible')
+        addToast({
+          type: 'error',
+          title: 'Sync interrupted',
+          message: 'Check your connection and refresh.',
+        });
     }
-  }, []);
+  }, [addToast]);
 
   const connectUserSocket = useCallback(() => {
     const token = localStorage.getItem('userToken');
@@ -116,9 +121,7 @@ export const UserSocketProvider = ({ children }) => {
     socket.on('pickup:accepted', (payload) => {
       const updated = payload.pickup;
       if (updated) {
-        setPickups((prev) =>
-          prev.map((p) => (p._id === updated._id ? updated : p))
-        );
+        setPickups((prev) => prev.map((p) => (p._id === updated._id ? updated : p)));
       }
       playNotificationSound();
       addToast({
@@ -133,9 +136,7 @@ export const UserSocketProvider = ({ children }) => {
       const updated = payload.pickup;
       const status = normalizeStatus(payload.status);
       if (updated) {
-        setPickups((prev) =>
-          prev.map((p) => (p._id === updated._id ? updated : p))
-        );
+        setPickups((prev) => prev.map((p) => (p._id === updated._id ? updated : p)));
       }
       playNotificationSound();
       addToast({
@@ -160,7 +161,7 @@ export const UserSocketProvider = ({ children }) => {
         setUnreadCount(0);
       } else if (notificationId) {
         setNotifications((prev) =>
-          prev.map((n) => (n._id === notificationId ? { ...n, isRead: true } : n))
+          prev.map((n) => (n._id === notificationId ? { ...n, isRead: true } : n)),
         );
         if (typeof count === 'number') setUnreadCount(count);
       }
@@ -197,14 +198,17 @@ export const UserSocketProvider = ({ children }) => {
     const token = localStorage.getItem('userToken');
     if (!token) return;
     try {
-      const res = await fetch(`${API_BASE_URL}/api/notifications/${notificationId}/read?role=user`, {
-        method: 'PATCH',
-        headers: { Authorization: `Bearer ${token}`, 'x-role': 'user' },
-      });
+      const res = await fetch(
+        `${API_BASE_URL}/api/notifications/${notificationId}/read?role=user`,
+        {
+          method: 'PATCH',
+          headers: { Authorization: `Bearer ${token}`, 'x-role': 'user' },
+        },
+      );
       if (res.ok) {
         const data = await res.json();
         setNotifications((prev) =>
-          prev.map((n) => (n._id === notificationId ? { ...n, isRead: true } : n))
+          prev.map((n) => (n._id === notificationId ? { ...n, isRead: true } : n)),
         );
         setUnreadCount(data.unreadCount);
       }
@@ -249,7 +253,11 @@ export const UserSocketProvider = ({ children }) => {
     }
 
     setPickups((prev) => prev.map((p) => (p._id === pickupId ? data.pickup : p)));
-    addToast({ type: 'info', title: 'Pickup Cancelled', message: 'Your pickup request was cancelled.' });
+    addToast({
+      type: 'info',
+      title: 'Pickup Cancelled',
+      message: 'Your pickup request was cancelled.',
+    });
     fetchUserData();
     return data;
   };

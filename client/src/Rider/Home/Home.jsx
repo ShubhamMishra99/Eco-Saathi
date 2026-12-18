@@ -7,7 +7,7 @@ import './Home.css';
 import Dashboard from './Dashboard/Dashboard';
 import Profile from './Profile/Profile';
 import RiderOrders from '../Orders/RiderOrders';
-import Footer from './Footer/Footer';
+import Footer from '../../User/Footer/Footer';
 
 const Home = () => {
   const navigate = useNavigate();
@@ -17,6 +17,7 @@ const Home = () => {
     notifications,
     unreadCount,
     livePickups,
+    showCompletionModal,
     setCurrentPickup,
     setShowNotificationModal,
     markNotificationRead,
@@ -30,6 +31,9 @@ const Home = () => {
     }
   }, [navigate]);
 
+  useEffect(() => {
+    if (showCompletionModal) setActiveSection('dashboard');
+  }, [showCompletionModal]);
   const handleLogout = () => {
     localStorage.removeItem('riderToken');
     localStorage.removeItem('rider');
@@ -57,7 +61,7 @@ const Home = () => {
           onClick={() => setActiveSection('dashboard')}
           style={{ cursor: 'pointer' }}
         >
-          <h1>♻️ Eco-Saathi Rider</h1>
+          <h1>EcoSaathi Rider</h1>
         </div>
         <div className="nav-links">
           <button
@@ -66,9 +70,7 @@ const Home = () => {
           >
             <i className="fas fa-home" />
             Dashboard
-            {livePickups.length > 0 && (
-              <span className="nav-count-pill">{livePickups.length}</span>
-            )}
+            {livePickups.length > 0 && <span className="nav-count-pill">{livePickups.length}</span>}
           </button>
           <button
             className={`nav-button ${activeSection === 'orders' ? 'active' : ''}`}
@@ -100,11 +102,7 @@ const Home = () => {
           >
             <i className={`fas fa-${isDarkTheme ? 'sun' : 'moon'}`} />
           </button>
-          <button
-            className="nav-button logout-nav-btn"
-            onClick={handleLogout}
-            title="Logout"
-          >
+          <button className="nav-button logout-nav-btn" onClick={handleLogout} title="Logout">
             <i className="fas fa-sign-out-alt" />
           </button>
         </div>

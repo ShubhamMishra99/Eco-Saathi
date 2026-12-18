@@ -19,8 +19,11 @@ exports.getNotifications = async (req, res) => {
         .limit(50)
         .populate({
           path: 'pickup',
-          select: '_id status scrapType quantity address preferredDate preferredTime actualWeight amount rewardPoints rider',
-          populate: { path: 'rider', select: 'name phone vehicleNumber vehicleType' },
+          select:
+            '_id status scrapType quantity address preferredDate preferredTime actualWeight amount rewardPoints rider',
+          ...(role === 'user'
+            ? { populate: { path: 'rider', select: 'name phone vehicleNumber vehicleType' } }
+            : {}),
         }),
       getUnreadCount(id, role),
     ]);
@@ -38,7 +41,7 @@ exports.markAsRead = async (req, res) => {
     const notification = await Notification.findOneAndUpdate(
       { _id: req.params.id, recipientId: id, recipientRole: role },
       { $set: { isRead: true, readAt: new Date() } },
-      { new: true }
+      { new: true },
     );
 
     if (!notification) {
@@ -60,7 +63,7 @@ exports.markAllAsRead = async (req, res) => {
     const { id, role } = req.actor;
     await Notification.updateMany(
       { recipientId: id, recipientRole: role, isRead: false },
-      { $set: { isRead: true, readAt: new Date() } }
+      { $set: { isRead: true, readAt: new Date() } },
     );
 
     emitReadEvent(req.actor, { all: true, unreadCount: 0 });

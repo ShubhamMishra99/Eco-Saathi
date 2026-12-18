@@ -13,6 +13,7 @@ export const ThemeProvider = ({ children }) => {
 
   useEffect(() => {
     // Update body class and localStorage when theme changes
+    document.documentElement.dataset.theme = isDarkTheme ? 'dark' : 'light';
     if (isDarkTheme) {
       document.body.classList.add('dark-theme');
       localStorage.setItem('theme', 'dark');
@@ -23,13 +24,11 @@ export const ThemeProvider = ({ children }) => {
   }, [isDarkTheme]);
 
   const toggleTheme = () => {
-    setIsDarkTheme(prevTheme => !prevTheme);
+    setIsDarkTheme((prevTheme) => !prevTheme);
   };
 
   return (
-    <ThemeContext.Provider value={{ isDarkTheme, toggleTheme }}>
-      {children}
-    </ThemeContext.Provider>
+    <ThemeContext.Provider value={{ isDarkTheme, toggleTheme }}>{children}</ThemeContext.Provider>
   );
 };
 
@@ -39,4 +38,4 @@ export const useTheme = () => {
     throw new Error('useTheme must be used within a ThemeProvider');
   }
   return context;
-}; 
+};

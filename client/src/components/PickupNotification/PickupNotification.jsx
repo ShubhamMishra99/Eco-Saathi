@@ -16,7 +16,7 @@ const PickupNotification = () => {
   if (!showNotificationModal || !currentPickup) return null;
 
   return (
-    <div className="notification-modal" role="dialog" aria-modal="true" aria-label="Incoming Pickup Request">
+    <div className="incoming-dialog-backdrop" role="dialog" aria-modal="true" aria-label="Incoming Pickup Request">
       <div className="notification-content">
         <div className="notification-badge-row">
           <span className="live-pulse-pill">

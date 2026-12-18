@@ -1,3 +1,4 @@
+import { LinkGoogle } from '../../../Pages/Access';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './Profile.css';
@@ -6,10 +7,6 @@ import { API_BASE_URL } from '../../../config/api';
 
 const Profile = () => {
   const navigate = useNavigate();
-  const [isDarkTheme, setIsDarkTheme] = useState(() => {
-    const savedTheme = localStorage.getItem('theme');
-    return savedTheme === 'dark';
-  });
 
   const [profileData, setProfileData] = useState({
     name: '',
@@ -19,68 +16,62 @@ const Profile = () => {
     isPhoneVerified: false,
     joinedDate: '',
     totalPickups: 0,
-    rewardPoints: 0
+    rewardPoints: 0,
   });
 
   const [isEditing, setIsEditing] = useState(false);
-  const [editedData, setEditedData] = useState({...profileData});
+  const [editedData, setEditedData] = useState({ ...profileData });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [passwordData, setPasswordData] = useState({
     currentPassword: '',
     newPassword: '',
-    confirmPassword: ''
+    confirmPassword: '',
   });
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', isDarkTheme ? 'dark' : 'light');
-    localStorage.setItem('theme', isDarkTheme ? 'dark' : 'light');
-  }, [isDarkTheme]);
-
-  useEffect(() => {
-    fetchUserProfile();
-  }, []);
-
-  const fetchUserProfile = async () => {
-    try {
-      const token = localStorage.getItem('userToken');
-      if (!token) {
-        navigate('/user/login');
-        return;
-      }
-
-      const response = await fetch(`${API_BASE_URL}/api/users/profile`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
+    const fetchUserProfile = async () => {
+      try {
+        const token = localStorage.getItem('userToken');
+        if (!token) {
+          navigate('/user/login');
+          return;
         }
-      });
 
-      if (!response.ok) {
-        throw new Error('Failed to fetch profile');
+        const response = await fetch(`${API_BASE_URL}/api/users/profile`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error('Failed to fetch profile');
+        }
+
+        const data = await response.json();
+        setProfileData(data);
+        setEditedData(data);
+      } catch (error) {
+        setError(error.message);
       }
-
-      const data = await response.json();
-      setProfileData(data);
-      setEditedData(data);
-    } catch (error) {
-      setError(error.message);
-    }
-  };
+    };
+    fetchUserProfile();
+  }, [navigate]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setEditedData(prev => ({
+    setEditedData((prev) => ({
       ...prev,
-      [name]: value
+      [name]: value,
     }));
   };
 
   const handlePasswordChange = (e) => {
     const { name, value } = e.target;
-    setPasswordData(prev => ({
+    setPasswordData((prev) => ({
       ...prev,
-      [name]: value
+      [name]: value,
     }));
   };
 
@@ -93,17 +84,24 @@ const Profile = () => {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(editedData)
+        body: JSON.stringify(
+          Object.fromEntries(
+            Object.entries(editedData).filter(([k]) =>
+              ['name', 'email', 'phone', 'vehicleType', 'vehicleNumber'].includes(k),
+            ),
+          ),
+        ),
       });
 
       if (!response.ok) {
-        throw new Error('Failed to update profile');
+        throw new Error((await response.json()).message || 'Check your profile details.');
       }
 
       const data = await response.json();
-      setProfileData(data);
+      setProfileData((prev) => ({ ...prev, ...data }));
+      localStorage.setItem('userInfo', JSON.stringify(data));
       setIsEditing(false);
       setError('');
     } catch (error) {
@@ -127,23 +125,25 @@ const Profile = () => {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           currentPassword: passwordData.currentPassword,
-          newPassword: passwordData.newPassword
-        })
+          newPassword: passwordData.newPassword,
+        }),
       });
 
       if (!response.ok) {
-        throw new Error('Failed to update password');
+        throw new Error((await response.json()).message || 'Check your password.');
       }
 
+      localStorage.removeItem('userToken');
+      navigate('/user/login', { replace: true });
       setShowPasswordModal(false);
       setPasswordData({
         currentPassword: '',
         newPassword: '',
-        confirmPassword: ''
+        confirmPassword: '',
       });
       setError('');
     } catch (error) {
@@ -155,11 +155,8 @@ const Profile = () => {
 
   const handleLogout = () => {
     localStorage.removeItem('userToken');
+    localStorage.removeItem('userInfo');
     navigate('/user/login');
-  };
-
-  const toggleTheme = () => {
-    setIsDarkTheme(prev => !prev);
   };
 
   return (
@@ -170,16 +167,11 @@ const Profile = () => {
         </div>
         <div className="profile-info">
           <h2>{profileData.name}</h2>
-          <p className="member-since">Member since {new Date(profileData.joinedDate).toLocaleDateString()}</p>
+          <p className="member-since">
+            Member since {new Date(profileData.joinedDate).toLocaleDateString()}
+          </p>
         </div>
         <div className="header-buttons">
-          <button
-            className="theme-toggle"
-            onClick={toggleTheme}
-            title={isDarkTheme ? "Switch to Light Theme" : "Switch to Dark Theme"}
-          >
-            <i className={`fas fa-${isDarkTheme ? 'sun' : 'moon'}`}></i>
-          </button>
           <button
             className={`edit-button ${isEditing ? 'cancel' : ''}`}
             onClick={() => setIsEditing(!isEditing)}
@@ -187,17 +179,11 @@ const Profile = () => {
             <i className={`fas fa-${isEditing ? 'times' : 'edit'}`}></i>
             {isEditing ? 'Cancel' : 'Edit Profile'}
           </button>
-          <button
-            className="edit-button"
-            onClick={() => setShowPasswordModal(true)}
-          >
+          <button className="edit-button" onClick={() => setShowPasswordModal(true)}>
             <i className="fas fa-key"></i>
             Change Password
           </button>
-          <button
-            className="edit-button logout"
-            onClick={handleLogout}
-          >
+          <button className="edit-button logout" onClick={handleLogout}>
             <i className="fas fa-sign-out-alt"></i>
             Logout
           </button>
@@ -212,6 +198,7 @@ const Profile = () => {
       )}
 
       <div className="profile-content">
+        <LinkGoogle role="user" />
         {isEditing ? (
           <form onSubmit={handleSubmit}>
             <div className="form-section">
@@ -244,6 +231,9 @@ const Profile = () => {
                   type="tel"
                   id="phone"
                   name="phone"
+                  pattern="[0-9]{10}"
+                  inputMode="numeric"
+                  title="Enter exactly 10 digits"
                   value={editedData.phone}
                   onChange={handleChange}
                   required
@@ -323,7 +313,7 @@ const Profile = () => {
       {/* Password Change Modal */}
       {showPasswordModal && (
         <div className="modal-overlay" onClick={() => setShowPasswordModal(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>Change Password</h3>
               <button className="close-button" onClick={() => setShowPasswordModal(false)}>
@@ -387,4 +377,4 @@ const Profile = () => {
   );
 };
 
-export default Profile; 
+export default Profile;

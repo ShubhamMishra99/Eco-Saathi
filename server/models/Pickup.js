@@ -25,7 +25,7 @@ const statusHistorySchema = new mongoose.Schema(
       default: '',
     },
   },
-  { _id: false }
+  { _id: false },
 );
 
 const rejectedBySchema = new mongoose.Schema(
@@ -44,7 +44,7 @@ const rejectedBySchema = new mongoose.Schema(
       default: '',
     },
   },
-  { _id: false }
+  { _id: false },
 );
 
 const pickupSchema = new mongoose.Schema(
@@ -54,6 +54,7 @@ const pickupSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
+    coordinates: { lat: Number, lng: Number },
     address: {
       type: String,
       required: true,
@@ -83,14 +84,7 @@ const pickupSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: [
-        ...PICKUP_STATUSES,
-        'pending',
-        'accepted',
-        'declined',
-        'completed',
-        'cancelled',
-      ],
+      enum: [...PICKUP_STATUSES, 'pending', 'accepted', 'declined', 'completed', 'cancelled'],
       default: 'PENDING',
     },
     rider: {
@@ -137,7 +131,7 @@ const pickupSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
-  }
+  },
 );
 
 pickupSchema.index({ status: 1, createdAt: -1 });

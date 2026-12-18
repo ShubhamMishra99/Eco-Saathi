@@ -15,7 +15,8 @@ const IN_PROGRESS_GROUP = [
 const CANCELLABLE = ['PENDING', 'ACCEPTED', 'ARRIVING', 'ARRIVED'];
 
 const History = () => {
-  const { pickups, selectedPickupId, setSelectedPickupId, cancelPickup } = useUserSocket();
+  const { pickups, selectedPickupId, setSelectedPickupId, addToast, cancelPickup } =
+    useUserSocket();
   const [filter, setFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [cancellingId, setCancellingId] = useState(null);
@@ -45,7 +46,7 @@ const History = () => {
       setCancellingId(pickupId);
       await cancelPickup(pickupId);
     } catch (err) {
-      alert(err.message);
+      addToast({ type: 'error', title: 'Cannot cancel pickup', message: err.message });
     } finally {
       setCancellingId(null);
     }

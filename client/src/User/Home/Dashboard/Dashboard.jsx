@@ -30,7 +30,7 @@ const Dashboard = ({ setActiveTab }) => {
   })();
 
   const activePickups = pickups.filter((p) =>
-    ACTIVE_OR_PENDING.includes(normalizeStatus(p.status))
+    ACTIVE_OR_PENDING.includes(normalizeStatus(p.status)),
   );
 
   const handleCancel = async (pickupId) => {
@@ -55,7 +55,7 @@ const Dashboard = ({ setActiveTab }) => {
             {isConnected ? 'Live Tracking Connected' : 'Connecting...'}
           </div>
           <h2>Welcome back, {userInfo.name || 'Eco-Warrior'}!</h2>
-          <p>Turn your household & office recyclables into instant rewards and cash.</p>
+          <p>Schedule a collection and earn wallet credit for your recyclables.</p>
         </div>
         <div className="quick-actions">
           <button
@@ -65,10 +65,7 @@ const Dashboard = ({ setActiveTab }) => {
             <i className="fas fa-truck" />
             Schedule Pickup
           </button>
-          <button
-            className="action-button secondary"
-            onClick={() => setActiveTab('prices')}
-          >
+          <button className="action-button secondary" onClick={() => setActiveTab('prices')}>
             <i className="fas fa-tags" />
             View Scrap Rates
           </button>
@@ -78,35 +75,45 @@ const Dashboard = ({ setActiveTab }) => {
       {/* Stats Grid */}
       <div className="stats-grid">
         <div className="stat-card">
-          <div className="stat-icon">📦</div>
+          <div className="stat-icon">
+            <i className="fas fa-box" />
+          </div>
           <div className="stat-content">
             <h3>Total Pickups</h3>
             <p className="stat-value">{statistics.totalPickups}</p>
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon">⏳</div>
+          <div className="stat-icon">
+            <i className="fas fa-clock" />
+          </div>
           <div className="stat-content">
             <h3>Active / Pending</h3>
             <p className="stat-value">{activePickups.length}</p>
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon">✅</div>
+          <div className="stat-icon">
+            <i className="fas fa-check-circle" />
+          </div>
           <div className="stat-content">
             <h3>Completed</h3>
             <p className="stat-value">{statistics.completed}</p>
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon">💰</div>
+          <div className="stat-icon">
+            <i className="fas fa-wallet" />
+          </div>
           <div className="stat-content">
             <h3>Wallet Balance</h3>
             <p className="stat-value">₹{(statistics.walletBalance || 0).toFixed(0)}</p>
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon">⭐</div>
+          <div className="stat-icon">
+            <i className="fas fa-leaf" />
+          </div>
           <div className="stat-content">
             <h3>Reward Points</h3>
             <p className="stat-value">{statistics.rewardPoints}</p>
@@ -132,10 +139,7 @@ const Dashboard = ({ setActiveTab }) => {
             <i className="fas fa-recycle" />
             <h4>No active pickups right now</h4>
             <p>Schedule a doorstep pickup and track your rider in real time.</p>
-            <button
-              className="action-button primary"
-              onClick={() => setActiveTab('request')}
-            >
+            <button className="action-button primary" onClick={() => setActiveTab('request')}>
               Schedule Your Next Pickup
             </button>
           </div>
@@ -150,7 +154,9 @@ const Dashboard = ({ setActiveTab }) => {
                 <div key={pickup._id} className="live-track-card">
                   <div className="live-track-card__top">
                     <div>
-                      <span className="pickup-id-tag">ID #{pickup._id.slice(-6).toUpperCase()}</span>
+                      <span className="pickup-id-tag">
+                        ID #{pickup._id.slice(-6).toUpperCase()}
+                      </span>
                       <h4>
                         {pickup.scrapType} • {pickup.quantity}
                       </h4>
@@ -171,7 +177,8 @@ const Dashboard = ({ setActiveTab }) => {
                     <div>
                       <i className="fas fa-calendar" />
                       <span>
-                        {new Date(pickup.preferredDate).toLocaleDateString()} • {pickup.preferredTime}
+                        {new Date(pickup.preferredDate).toLocaleDateString()} •{' '}
+                        {pickup.preferredTime}
                       </span>
                     </div>
                     {pickup.estimatedPickupTime && (
@@ -225,8 +232,8 @@ const Dashboard = ({ setActiveTab }) => {
             </div>
             <h3>Our Mission</h3>
             <p>
-              Creating a sustainable ecosystem where recyclable waste is collected at your
-              doorstep and routed directly to authorized recycling centers.
+              Creating a sustainable ecosystem where recyclable waste is collected at your doorstep
+              and routed directly to authorized recycling centers.
             </p>
           </div>
           <div className="about-card">
@@ -235,8 +242,8 @@ const Dashboard = ({ setActiveTab }) => {
             </div>
             <h3>How It Works</h3>
             <p>
-              Schedule a pickup in seconds, get matched with an available Eco-Saathi rider,
-              track every step live, and earn cash + reward points.
+              Schedule a pickup in seconds, get matched with an available Eco-Saathi rider, track
+              every step live, and earn cash + reward points.
             </p>
           </div>
           <div className="about-card">

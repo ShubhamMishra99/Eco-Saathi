@@ -10,11 +10,37 @@ const RequestPickup = ({ onSuccess }) => {
     address: '',
     scrapType: '',
     quantity: '',
-    preferredDate: new Date().toISOString().split('T')[0],
+    preferredDate: new Date(Date.now() + 19800000).toISOString().split('T')[0],
     preferredTime: '',
     notes: '',
   });
 
+  async function saveAddress() {
+    try {
+      const address = formData.address.trim();
+      if (!address) throw Error('Enter your address before saving.');
+      if (savedAddresses.some((a) => a.address === address))
+        throw Error('Already saved. Choose this address above.');
+      const response = await fetch(API_BASE_URL + '/api/users/addresses', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + localStorage.userToken,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ label: 'Address ' + (savedAddresses.length + 1), address }),
+      });
+      if (!response.ok) throw Error('Could not save the address. Please retry.');
+      setSavedAddresses(await response.json());
+      setErrorMsg('');
+      addToast({
+        type: 'success',
+        title: 'Address saved',
+        message: 'Choose it on your next pickup.',
+      });
+    } catch (e) {
+      setErrorMsg(e.message);
+    }
+  }
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdPickup, setCreatedPickup] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
@@ -151,7 +177,13 @@ const RequestPickup = ({ onSuccess }) => {
                   key={addr._id}
                   type="button"
                   className={`address-chip ${formData.address === addr.address ? 'active' : ''}`}
-                  onClick={() => setFormData((prev) => ({ ...prev, address: addr.address }))}
+                  onClick={() =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      coordinates: undefined,
+                      address: addr.address,
+                    }))
+                  }
                 >
                   <i className="fas fa-map-pin" /> {addr.label}
                 </button>
@@ -160,6 +192,37 @@ const RequestPickup = ({ onSuccess }) => {
           )}
 
           <div className="form-group">
+            <button
+              type="button"
+              className="pin"
+              onClick={() =>
+                navigator.geolocation
+                  ? navigator.geolocation.getCurrentPosition(
+                      ({ coords }) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          coordinates: { lat: coords.latitude, lng: coords.longitude },
+                        })),
+                      () => setErrorMsg('Location unavailable. Enter your address instead.'),
+                    )
+                  : setErrorMsg('Enter your address instead.')
+              }
+            >
+              {formData.coordinates
+                ? 'Current location attached - Nearby riders only'
+                : 'Use my location for nearby matching'}
+            </button>
+            {formData.coordinates && (
+              <button
+                type="button"
+                onClick={() => setFormData({ ...formData, coordinates: undefined })}
+              >
+                Remove pin
+              </button>
+            )}
+            <button type="button" className="pin" onClick={saveAddress}>
+              Save address
+            </button>
             <label htmlFor="address">Pickup Address *</label>
             <textarea
               id="address"
@@ -222,7 +285,7 @@ const RequestPickup = ({ onSuccess }) => {
                 value={formData.preferredDate}
                 onChange={handleChange}
                 required
-                min={new Date().toISOString().split('T')[0]}
+                min={new Date(Date.now() + 19800000).toISOString().split('T')[0]}
               />
             </div>
 

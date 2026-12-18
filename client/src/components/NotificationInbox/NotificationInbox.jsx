@@ -61,6 +61,7 @@ const NotificationInbox = ({
         type="button"
         className="notif-bell-btn"
         onClick={() => setIsOpen((prev) => !prev)}
+        aria-expanded={isOpen}
         aria-label="Notifications"
         title="Notifications"
       >
@@ -75,19 +76,21 @@ const NotificationInbox = ({
           <div className="notif-dropdown__header">
             <div className="notif-dropdown__title">
               <span>Notifications</span>
-              {unreadCount > 0 && (
-                <span className="notif-pill">{unreadCount} unread</span>
-              )}
+              {unreadCount > 0 && <span className="notif-pill">{unreadCount} unread</span>}
             </div>
             {unreadCount > 0 && (
-              <button
-                type="button"
-                className="notif-mark-all"
-                onClick={onMarkAllRead}
-              >
+              <button type="button" className="notif-mark-all" onClick={onMarkAllRead}>
                 Mark all read
               </button>
             )}
+            <button
+              className="inbox-close"
+              type="button"
+              aria-label="Close notifications"
+              onClick={() => setIsOpen(false)}
+            >
+              <i className="fas fa-times" />
+            </button>
           </div>
 
           <div className="notif-dropdown__list">

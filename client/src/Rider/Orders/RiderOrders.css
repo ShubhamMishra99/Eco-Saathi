@@ -1,7 +1,7 @@
 .rider-orders {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 2rem;
+  padding: 0;
 }
 
 .orders-header {
@@ -43,18 +43,23 @@
   color: white;
 }
 
-.orders-list {
+.rider-orders .orders-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
 }
 
-.order-card {
-  background: white;
+.rider-orders .order-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  background: var(--paper);
   border-radius: 12px;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
   padding: 1.5rem;
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease;
 }
 
 .order-card:hover {
@@ -448,4 +453,81 @@
   .order-actions {
     flex-direction: column;
   }
-} 
+}
+.rider-home .rider-orders {
+  background: transparent;
+}
+.rider-orders .order-header {
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  border-color: var(--edge);
+}
+.rider-orders .order-details {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 12px;
+}
+.rider-orders .detail-item {
+  background: var(--wash);
+  border: 1px solid var(--edge);
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.rider-orders .detail-item :is(span, a) {
+  min-width: 0;
+}
+.rider-orders .detail-item i {
+  flex: none;
+}
+.rider-orders .order-type,
+.rider-orders .orders-header h2,
+.rider-orders .detail-item {
+  color: var(--ink);
+}
+.rider-orders .detail-item a,
+.rider-orders .detail-item i,
+.rider-orders .order-type i {
+  color: var(--green);
+}
+.rider-orders .detail-item a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rider-orders .order-tabs .tab-button {
+  color: var(--sub);
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  padding: 10px 14px;
+  font-size: 14px;
+}
+.rider-orders .order-tabs .tab-button.active {
+  background: #07543c;
+  color: white;
+  border-color: #07543c;
+}
+.rider-orders .pickup-stepper {
+  width: 100%;
+  padding-inline: 0;
+}
+.rider-orders .stepper-node.is-done .stepper-label {
+  color: var(--green);
+}
+.rider-orders .stepper-node.is-current .stepper-label {
+  color: var(--ink);
+}
+@media (max-width: 680px) {
+  #root .rider-orders .order-tabs {
+    display: grid;
+    overflow: visible;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rider-orders .order-tabs .tab-button {
+    padding: 10px 4px;
+  }
+  .rider-orders .order-actions {
+    flex-wrap: wrap;
+  }
+  .rider-orders .order-actions button {
+    width: 100%;
+  }
+}

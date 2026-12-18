@@ -57,10 +57,12 @@ const createNotification = async ({
 
 const notifyEligibleRidersForPickup = async (pickup) => {
   const rejectedIds = (pickup.rejectedBy || []).map((r) => r.rider);
-  const eligibleRiders = await Rider.find({
+  const candidates = await Rider.find({
     isAvailable: true,
     _id: { $nin: rejectedIds },
-  }).select('_id name');
+    disabled: { $ne: true },
+  }).select('_id name coordinates');
+  const eligibleRiders = candidates.filter((r) => require('../utils/location').nearby(r, pickup));
 
   const customerName = pickup.user?.name || 'Customer';
   const metadata = {
@@ -85,10 +87,13 @@ const notifyEligibleRidersForPickup = async (pickup) => {
         pickupId: pickup._id,
         metadata,
         dedupe: true,
-      });
+      }).catch((err) => console.error('Inbox unavailable', err.name));
 
-      emitToRider(rider._id, 'pickup:new_request', pickup);
-    })
+      emitToRider(rider._id, 'pickup:new_request', {
+        ...pickup.toObject(),
+        user: { name: customerName },
+      });
+    }),
   );
 
   return eligibleRiders.length;
@@ -117,13 +122,25 @@ const markPickupRequestNotificationsHandled = async (pickupId, handledByRiderId 
     uniqueRiderIds.map(async (rid) => {
       const unreadCount = await getUnreadCount(rid, 'rider');
       emitToRider(rid, 'notification:read', { pickupId: pickupId.toString(), unreadCount });
-    })
+    }),
   );
 };
 
 module.exports = {
   getUnreadCount,
-  createNotification,
+  createNotification: async (args) => {
+    try {
+      return await createNotification(args);
+    } catch (err) {
+      console.error('Notification delivery failed', err.name);
+    }
+  },
   notifyEligibleRidersForPickup,
-  markPickupRequestNotificationsHandled,
+  markPickupRequestNotificationsHandled: async (id) => {
+    try {
+      await markPickupRequestNotificationsHandled(id);
+    } catch (err) {
+      console.error('Notification sync failed', err.name);
+    }
+  },
 };

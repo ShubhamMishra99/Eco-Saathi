@@ -170,13 +170,13 @@ input:checked + .slider:before {
   background-color: #f0f7ff;
 }
 
-.orders-list {
+.recent-order-list {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
-.order-card {
+.recent-order-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -186,7 +186,7 @@ input:checked + .slider:before {
   transition: transform 0.3s;
 }
 
-.order-card:hover {
+.recent-order-row:hover {
   transform: translateY(-2px);
 }
 
@@ -410,7 +410,7 @@ input:checked + .slider:before {
     grid-template-columns: 1fr;
   }
 
-  .order-card {
+  .recent-order-row {
     flex-direction: column;
     align-items: flex-start;
     gap: 12px;
@@ -681,11 +681,11 @@ input:checked + .slider:before {
   color: #999;
 }
 
-.form-group input:invalid {
+.form-group input:user-invalid {
   border-color: #ff4d4f;
 }
 
-.form-group input:invalid:focus {
+.form-group input:user-invalid:focus {
   border-color: #ff4d4f;
   box-shadow: 0 0 0 2px rgba(255, 77, 79, 0.2);
 }

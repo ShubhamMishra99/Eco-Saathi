@@ -3,7 +3,7 @@ const router = express.Router();
 const userController = require('../controllers/userController');
 const { protectUser } = require('../middleware/userMiddleware');
 
-// Public routes
+require('./accounts').accounts(router, 'user');
 router.post('/signup', userController.signup);
 router.post('/login', userController.login);
 

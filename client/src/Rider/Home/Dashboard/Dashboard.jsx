@@ -1,10 +1,6 @@
 import React, { useState } from 'react';
 import { usePickup } from '../../../components/context/PickupContext';
-import {
-  RIDER_NEXT_STATUS,
-  getStatusMeta,
-  normalizeStatus,
-} from '../../../config/api';
+import { RIDER_NEXT_STATUS, getStatusMeta, normalizeStatus } from '../../../config/api';
 import PickupStatusTracker from '../../../components/PickupStatusTracker/PickupStatusTracker';
 import './Dashboard.css';
 
@@ -44,12 +40,8 @@ const Dashboard = () => {
     notes: '',
   });
 
-  const activeOrders = orders.filter((o) =>
-    ACTIVE_LIST.includes(normalizeStatus(o.status))
-  );
-  const completedOrders = orders.filter(
-    (o) => normalizeStatus(o.status) === 'COMPLETED'
-  );
+  const activeOrders = orders.filter((o) => ACTIVE_LIST.includes(normalizeStatus(o.status)));
+  const completedOrders = orders.filter((o) => normalizeStatus(o.status) === 'COMPLETED');
 
   const handleOpenCompleteModal = (order) => {
     setSelectedPickup(order);
@@ -173,6 +165,7 @@ const Dashboard = () => {
           <label className="switch">
             <input
               type="checkbox"
+              aria-label="Available for pickups"
               checked={isAvailable}
               onChange={toggleAvailability}
             />
@@ -186,15 +179,13 @@ const Dashboard = () => {
         <div className="section-header">
           <h2>
             <i className="fas fa-bell" /> Incoming Pickup Requests
-            {livePickups.length > 0 && (
-              <span className="count-badge">{livePickups.length}</span>
-            )}
+            {livePickups.length > 0 && <span className="count-badge">{livePickups.length}</span>}
           </h2>
         </div>
 
         {livePickups.length === 0 ? (
           <div className="empty-incoming-card">
-            <i className="fas fa-radar" />
+            <i className="fas fa-satellite-dish" />
             <p>
               {isAvailable
                 ? 'No pending pickup requests right now. New requests will appear here instantly.'
@@ -324,7 +315,16 @@ const Dashboard = () => {
                     </div>
                     <div>
                       <i className="fas fa-map-marker-alt" />
-                      <span>{order.address}</span>
+                      <a
+                        href={
+                          'https://www.google.com/maps/dir/?api=1&destination=' +
+                          encodeURIComponent(order.address)
+                        }
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {order.address} &middot; Directions
+                      </a>
                     </div>
                     <div>
                       <i className="fas fa-calendar" />
@@ -357,28 +357,36 @@ const Dashboard = () => {
       {/* Statistics & Earnings */}
       <div className="stats-grid">
         <div className="stat-card">
-          <div className="stat-icon">📦</div>
+          <div className="stat-icon">
+            <i className="fas fa-box" />
+          </div>
           <div className="stat-content">
             <h3>Total Pickups</h3>
             <p className="stat-value">{statistics.totalPickups}</p>
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon">🚚</div>
+          <div className="stat-icon">
+            <i className="fas fa-truck" />
+          </div>
           <div className="stat-content">
             <h3>Active Pickups</h3>
             <p className="stat-value">{activeOrders.length}</p>
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon">✅</div>
+          <div className="stat-icon">
+            <i className="fas fa-check-circle" />
+          </div>
           <div className="stat-content">
             <h3>Completed</h3>
             <p className="stat-value">{statistics.completedPickups}</p>
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon">⭐</div>
+          <div className="stat-icon">
+            <i className="fas fa-star" />
+          </div>
           <div className="stat-content">
             <h3>Reward Points</h3>
             <p className="stat-value">{statistics.rewardPoints}</p>
@@ -422,9 +430,9 @@ const Dashboard = () => {
           <div className="section-header">
             <h2>Recent Completed Pickups</h2>
           </div>
-          <div className="orders-list">
+          <div className="recent-order-list">
             {completedOrders.slice(0, 5).map((order) => (
-              <div key={order._id} className="order-card">
+              <div key={order._id} className="recent-order-row">
                 <div className="order-info">
                   <h3>
                     Order #{order._id.slice(-6).toUpperCase()} • {order.scrapType}
@@ -439,9 +447,7 @@ const Dashboard = () => {
                   <span className="eco-status-pill eco-status-pill--green">
                     <i className="fas fa-check-double" /> Completed
                   </span>
-                  <p className="order-amount">
-                    Fee: ₹{(order.riderFee || 20).toFixed(2)}
-                  </p>
+                  <p className="order-amount">Fee: ₹{(order.riderFee || 20).toFixed(2)}</p>
                 </div>
               </div>
             ))}

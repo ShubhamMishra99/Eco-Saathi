@@ -32,7 +32,7 @@ export const PickupProvider = ({ children }) => {
   const [unreadCount, setUnreadCount] = useState(0);
   const [showNotificationModal, setShowNotificationModal] = useState(false);
   const [currentPickup, setCurrentPickup] = useState(null);
-  const [isAvailable, setIsAvailable] = useState(true);
+  const [isAvailable, setIsAvailable] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
   const [processingPickupId, setProcessingPickupId] = useState(null);
@@ -95,10 +95,15 @@ export const PickupProvider = ({ children }) => {
         setNotifications(notifData.notifications || []);
         setUnreadCount(notifData.unreadCount || 0);
       }
-    } catch (err) {
-      console.error('Error syncing rider data:', err);
+    } catch {
+      if (document.visibilityState === 'visible')
+        addToast({
+          type: 'error',
+          title: 'Sync interrupted',
+          message: 'Check your connection and refresh.',
+        });
     }
-  }, []);
+  }, [addToast]);
 
   const connectRiderSocket = useCallback(() => {
     const token = localStorage.getItem('riderToken');
@@ -185,6 +190,11 @@ export const PickupProvider = ({ children }) => {
 
     socket.on('rider:availability_updated', ({ isAvailable: nextAvail }) => {
       setIsAvailable(nextAvail);
+      if (!nextAvail) {
+        setLivePickups([]);
+        setCurrentPickup(null);
+        setShowNotificationModal(false);
+      } else fetchRiderData();
     });
 
     socket.on('notification:new', ({ notification, unreadCount: count }) => {
@@ -207,7 +217,7 @@ export const PickupProvider = ({ children }) => {
               return { ...n, isRead: true };
             }
             return n;
-          })
+          }),
         );
         if (typeof count === 'number') setUnreadCount(count);
       }
@@ -247,6 +257,16 @@ export const PickupProvider = ({ children }) => {
     const token = localStorage.getItem('riderToken');
     if (!token) return;
     const nextValue = !isAvailable;
+    const coordinates =
+      nextValue && navigator.geolocation
+        ? await new Promise((resolve) =>
+            navigator.geolocation.getCurrentPosition(
+              ({ coords }) => resolve({ lat: coords.latitude, lng: coords.longitude }),
+              () => resolve(undefined),
+              { timeout: 6000 },
+            ),
+          )
+        : undefined;
     setIsAvailable(nextValue);
 
     try {
@@ -256,15 +276,17 @@ export const PickupProvider = ({ children }) => {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ isAvailable: nextValue }),
+        body: JSON.stringify({ isAvailable: nextValue, coordinates }),
       });
 
       if (!res.ok) throw new Error('Failed to update availability');
       const data = await res.json();
       setIsAvailable(data.isAvailable);
 
-      if (socketRef.current) {
-        socketRef.current.emit('rider:availability_updated', { isAvailable: data.isAvailable });
+      if (!data.isAvailable) {
+        setLivePickups([]);
+        setCurrentPickup(null);
+        setShowNotificationModal(false);
       }
       addToast({
         type: data.isAvailable ? 'success' : 'info',
@@ -327,7 +349,7 @@ export const PickupProvider = ({ children }) => {
     } catch (err) {
       setError(err.message);
       addToast({ type: 'error', title: 'Could not accept', message: err.message });
-      throw err;
+      return null;
     } finally {
       setIsLoading(false);
       setProcessingPickupId(null);
@@ -374,7 +396,7 @@ export const PickupProvider = ({ children }) => {
     } catch (err) {
       setError(err.message);
       addToast({ type: 'error', title: 'Error', message: err.message });
-      throw err;
+      return null;
     } finally {
       setIsLoading(false);
       setProcessingPickupId(null);
@@ -414,7 +436,7 @@ export const PickupProvider = ({ children }) => {
     } catch (err) {
       setError(err.message);
       addToast({ type: 'error', title: 'Update Failed', message: err.message });
-      throw err;
+      return null;
     } finally {
       setIsLoading(false);
       setProcessingPickupId(null);
@@ -427,6 +449,7 @@ export const PickupProvider = ({ children }) => {
       actualWeight: Number(completionData.actualQuantity),
       notes: completionData.notes,
     });
+    if (!data) return;
     setShowCompletionModal(false);
     setSelectedPickup(null);
     return data;
@@ -436,14 +459,17 @@ export const PickupProvider = ({ children }) => {
     const token = localStorage.getItem('riderToken');
     if (!token) return;
     try {
-      const res = await fetch(`${API_BASE_URL}/api/notifications/${notificationId}/read?role=rider`, {
-        method: 'PATCH',
-        headers: { Authorization: `Bearer ${token}`, 'x-role': 'rider' },
-      });
+      const res = await fetch(
+        `${API_BASE_URL}/api/notifications/${notificationId}/read?role=rider`,
+        {
+          method: 'PATCH',
+          headers: { Authorization: `Bearer ${token}`, 'x-role': 'rider' },
+        },
+      );
       if (res.ok) {
         const data = await res.json();
         setNotifications((prev) =>
-          prev.map((n) => (n._id === notificationId ? { ...n, isRead: true } : n))
+          prev.map((n) => (n._id === notificationId ? { ...n, isRead: true } : n)),
         );
         setUnreadCount(data.unreadCount);
       }

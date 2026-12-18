@@ -8,11 +8,7 @@ const {
   canTransition,
   ACTIVE_PICKUP_STATUSES,
 } = require('../utils/pickupLifecycle');
-const {
-  emitToUser,
-  emitToRider,
-  emitToAvailableRiders,
-} = require('../socket/socketManager');
+const { emitToUser, emitToRider, emitToAvailableRiders } = require('../socket/socketManager');
 const {
   createNotification,
   notifyEligibleRidersForPickup,
@@ -29,13 +25,13 @@ exports.login = async (req, res) => {
   }
 
   try {
-    const user = await User.findOne({ email });
-    if (!user) return res.status(404).json({ message: 'User not found' });
+    const user = await require('../routes/accounts').findEmail(User, email);
+    if (!user || user.disabled) return res.status(401).json({ message: 'Invalid credentials' });
 
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) return res.status(401).json({ message: 'Invalid credentials' });
 
-    const token = generateToken(user._id, 'user');
+    const token = generateToken(user._id, 'user', user.version);
 
     res.json({
       token,
@@ -63,7 +59,7 @@ exports.signup = async (req, res) => {
   }
 
   try {
-    const existingEmail = await User.findOne({ email });
+    const existingEmail = await require('../routes/accounts').findEmail(User, email);
     if (existingEmail) return res.status(409).json({ message: 'Email already registered' });
 
     const existingPhone = await User.findOne({ phone });
@@ -114,6 +110,7 @@ exports.schedulePickup = async (req, res) => {
 
     const newPickup = await Pickup.create({
       user: userId,
+      coordinates: req.body.coordinates,
       address: address.trim(),
       scrapType: scrapType.trim(),
       quantity: quantity.trim(),
@@ -166,6 +163,8 @@ exports.getPickups = async (req, res) => {
     const normalized = pickups.map((p) => {
       const obj = p.toObject();
       obj.status = normalizeStatus(obj.status);
+      if (obj.status === 'PENDING' && obj.expiresAt && obj.expiresAt <= new Date())
+        obj.status = 'EXPIRED';
       return obj;
     });
 
@@ -185,38 +184,38 @@ exports.cancelPickup = async (req, res) => {
     const { id } = req.params;
     const { reason } = req.body || {};
 
-    const pickup = await Pickup.findOne({ _id: id, user: userId });
-    if (!pickup) {
-      return res.status(404).json({ message: 'Pickup request not found' });
-    }
+    const outcome = await require('mongoose').connection.transaction(async () => {
+      const pickup = await Pickup.findOne({ _id: id, user: userId });
+      if (!pickup) {
+        return { error: 'Pickup request not found' };
+      }
 
-    const currentStatus = normalizeStatus(pickup.status);
-    if (!canTransition(currentStatus, 'CANCELLED')) {
-      return res.status(400).json({
-        message: `Cannot cancel a pickup that is currently ${currentStatus}`,
+      const currentStatus = normalizeStatus(pickup.status);
+      if (!canTransition(currentStatus, 'CANCELLED')) {
+        return { error: 'This pickup can no longer be cancelled.' };
+      }
+
+      const previousRiderId = pickup.rider ? pickup.rider.toString() : null;
+
+      pickup.status = 'CANCELLED';
+      pickup.cancellationReason = reason || 'Cancelled by customer';
+      pickup.statusHistory.push({
+        status: 'CANCELLED',
+        timestamp: new Date(),
+        updatedBy: userId,
+        actorRole: 'user',
+        note: pickup.cancellationReason,
       });
-    }
+      await pickup.save();
 
-    const previousRiderId = pickup.rider ? pickup.rider.toString() : null;
+      if (previousRiderId) {
+        await Order.findOneAndUpdate({ pickup: pickup._id }, { $set: { status: 'CANCELLED' } });
+      }
 
-    pickup.status = 'CANCELLED';
-    pickup.cancellationReason = reason || 'Cancelled by customer';
-    pickup.statusHistory.push({
-      status: 'CANCELLED',
-      timestamp: new Date(),
-      updatedBy: userId,
-      actorRole: 'user',
-      note: pickup.cancellationReason,
+      return { pickup, previousRiderId };
     });
-    await pickup.save();
-
-    if (previousRiderId) {
-      await Order.findOneAndUpdate(
-        { pickup: pickup._id },
-        { $set: { status: 'CANCELLED' } }
-      );
-    }
-
+    if (outcome.error) return res.status(409).json({ message: outcome.error });
+    const { pickup, previousRiderId } = outcome;
     const populated = await Pickup.findById(pickup._id)
       .populate('user', 'name phone')
       .populate('rider', 'name phone vehicleNumber vehicleType rating');
@@ -230,7 +229,7 @@ exports.cancelPickup = async (req, res) => {
     };
 
     emitToUser(userId, 'pickup:status_updated', payload);
-    emitToAvailableRiders('pickup:cancelled', payload);
+    emitToAvailableRiders('pickup:cancelled', { pickupId: payload.pickupId });
 
     if (previousRiderId) {
       emitToRider(previousRiderId, 'pickup:cancelled', payload);
@@ -262,10 +261,7 @@ exports.getProfile = async (req, res) => {
     const pickups = await Pickup.find({ user: user._id });
     const completedPickups = pickups.filter((p) => normalizeStatus(p.status) === 'COMPLETED');
 
-    const calculatedPoints = completedPickups.reduce(
-      (sum, p) => sum + (p.rewardPoints || 0),
-      0
-    );
+    const calculatedPoints = completedPickups.reduce((sum, p) => sum + (p.rewardPoints || 0), 0);
 
     res.json({
       _id: user._id,
@@ -288,7 +284,7 @@ exports.getProfile = async (req, res) => {
 
 exports.updateProfile = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id);
+    const user = await User.findById(req.user._id).select('+resetHash +googleId');
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -296,11 +292,13 @@ exports.updateProfile = async (req, res) => {
     const { name, email, phone } = req.body;
 
     if (email && email !== user.email) {
-      const emailExists = await User.findOne({ email });
+      const emailExists = await require('../routes/accounts').findEmail(User, email);
       if (emailExists) {
         return res.status(400).json({ message: 'Email already in use' });
       }
       user.isEmailVerified = false;
+      user.googleId = undefined;
+      user.resetHash = undefined;
     }
 
     if (phone && phone !== user.phone) {
@@ -332,7 +330,7 @@ exports.updateProfile = async (req, res) => {
 
 exports.changePassword = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id);
+    const user = await User.findById(req.user._id).select('+resetHash');
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -345,8 +343,13 @@ exports.changePassword = async (req, res) => {
 
     const salt = await bcrypt.genSalt(10);
     user.password = await bcrypt.hash(newPassword, salt);
+    user.version++;
+    user.resetHash = undefined;
     await user.save();
-
+    require('../socket/socketManager')
+      .getIO()
+      .in('user:' + user.id)
+      .disconnectSockets(true);
     res.json({ message: 'Password updated successfully' });
   } catch (error) {
     console.error('Error in changePassword:', error);
@@ -393,7 +396,7 @@ exports.deleteAddress = async (req, res) => {
   try {
     const user = await User.findById(req.user._id);
     user.savedAddresses = user.savedAddresses.filter(
-      (a) => a._id.toString() !== req.params.addressId
+      (a) => a._id.toString() !== req.params.addressId,
     );
     await user.save();
     res.json(user.savedAddresses);
@@ -411,9 +414,11 @@ exports.getStatistics = async (req, res) => {
     ]);
 
     const completed = pickups.filter((p) => normalizeStatus(p.status) === 'COMPLETED');
-    const pendingRequests = pickups.filter((p) => normalizeStatus(p.status) === 'PENDING').length;
+    const pendingRequests = pickups.filter(
+      (p) => normalizeStatus(p.status) === 'PENDING' && (!p.expiresAt || p.expiresAt > new Date()),
+    ).length;
     const activePickups = pickups.filter((p) =>
-      ACTIVE_PICKUP_STATUSES.includes(normalizeStatus(p.status))
+      ACTIVE_PICKUP_STATUSES.includes(normalizeStatus(p.status)),
     ).length;
 
     const totalWeightRecycled = completed.reduce((sum, p) => sum + (p.actualWeight || 0), 0);

@@ -69,8 +69,12 @@ const Home = () => {
   return (
     <div className={`user-home ${isDarkTheme ? 'dark-theme' : ''}`}>
       <nav className="user-nav">
-        <div className="nav-brand" onClick={() => setActiveTab('dashboard')} style={{ cursor: 'pointer' }}>
-          <h1>♻️ Eco-Saathi</h1>
+        <div
+          className="nav-brand"
+          onClick={() => setActiveTab('dashboard')}
+          style={{ cursor: 'pointer' }}
+        >
+          <h1>EcoSaathi</h1>
         </div>
         <div className="nav-links">
           <button

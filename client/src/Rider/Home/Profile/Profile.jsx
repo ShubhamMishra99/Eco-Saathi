@@ -1,3 +1,4 @@
+import { LinkGoogle } from '../../../Pages/Access';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './Profile.css';
@@ -6,20 +7,11 @@ import { API_BASE_URL } from '../../../config/api';
 
 const Profile = () => {
   const navigate = useNavigate();
-  const [isDarkTheme, setIsDarkTheme] = useState(() => {
-    // Check if user has a theme preference in localStorage
-    const savedTheme = localStorage.getItem('theme');
-    return savedTheme === 'dark';
-  });
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   // Apply theme on mount and when theme changes
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', isDarkTheme ? 'dark' : 'light');
-    localStorage.setItem('theme', isDarkTheme ? 'dark' : 'light');
-  }, [isDarkTheme]);
 
   const [profileData, setProfileData] = useState({
     name: '',
@@ -38,19 +30,19 @@ const Profile = () => {
       threeStar: 0,
       twoStar: 0,
       oneStar: 0,
-      recentReviews: []
+      recentReviews: [],
     },
     pickupHistory: {
       total: 0,
       completed: 0,
       cancelled: 0,
       inProgress: 0,
-      recentPickups: []
-    }
+      recentPickups: [],
+    },
   });
 
   const [isEditing, setIsEditing] = useState(false);
-  const [editedData, setEditedData] = useState({...profileData});
+  const [editedData, setEditedData] = useState({ ...profileData });
   const [showRatingModal, setShowRatingModal] = useState(false);
   const [showPickupModal, setShowPickupModal] = useState(false);
 
@@ -67,64 +59,63 @@ const Profile = () => {
   }, [showRatingModal, showPickupModal]);
 
   // Fetch profile data
-  const fetchProfileData = async () => {
-    try {
-      const token = localStorage.getItem('riderToken');
-      if (!token) {
-        navigate('/rider/login');
-        return;
-      }
-
-      const response = await fetch(`${API_BASE_URL}/api/riders/profile`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch profile');
-      }
-
-      const data = await response.json();
-      setProfileData({
-        ...profileData,
-        name: data.name,
-        email: data.email,
-        phone: data.phone,
-        vehicleType: data.vehicleType,
-        vehicleNumber: data.vehicleNumber,
-        totalPickups: data.totalPickups,
-        completedPickups: data.completedPickups,
-        rating: data.rating,
-        isAvailable: data.isAvailable,
-        joinedDate: new Date(data.joinedDate).toLocaleDateString(),
-        rewardPoints: data.rewardPoints
-      });
-      setEditedData({
-        ...profileData,
-        name: data.name,
-        email: data.email,
-        phone: data.phone,
-        vehicleType: data.vehicleType,
-        vehicleNumber: data.vehicleNumber
-      });
-    } catch (error) {
-      console.error('Error fetching profile:', error);
-      setError('Failed to load profile data');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
+    const fetchProfileData = async () => {
+      try {
+        const token = localStorage.getItem('riderToken');
+        if (!token) {
+          navigate('/rider/login');
+          return;
+        }
+
+        const response = await fetch(`${API_BASE_URL}/api/riders/profile`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error('Failed to fetch profile');
+        }
+
+        const data = await response.json();
+        setProfileData((prev) => ({
+          ...prev,
+          name: data.name,
+          email: data.email,
+          phone: data.phone,
+          vehicleType: data.vehicleType,
+          vehicleNumber: data.vehicleNumber,
+          totalPickups: data.totalPickups,
+          pickupHistory: data.pickupHistory,
+          completedPickups: data.completedPickups,
+          rating: data.rating,
+          isAvailable: data.isAvailable,
+          joinedDate: new Date(data.joinedDate).toLocaleDateString(),
+          rewardPoints: data.rewardPoints,
+        }));
+        setEditedData({
+          name: data.name,
+          email: data.email,
+          phone: data.phone,
+          vehicleType: data.vehicleType,
+          vehicleNumber: data.vehicleNumber,
+        });
+      } catch (error) {
+        console.error('Error fetching profile:', error);
+        setError('Failed to load profile data');
+      } finally {
+        setLoading(false);
+      }
+    };
     fetchProfileData();
-  }, []);
+  }, [navigate]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setEditedData(prevState => ({
+    setEditedData((prevState) => ({
       ...prevState,
-      [name]: value
+      [name]: value,
     }));
   };
 
@@ -137,25 +128,31 @@ const Profile = () => {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(editedData)
+        body: JSON.stringify(
+          Object.fromEntries(
+            Object.entries(editedData).filter(([k]) =>
+              ['name', 'email', 'phone', 'vehicleType', 'vehicleNumber'].includes(k),
+            ),
+          ),
+        ),
       });
 
       if (!response.ok) {
-        throw new Error('Failed to update profile');
+        throw new Error((await response.json()).message || 'Check your profile details.');
       }
 
       const data = await response.json();
-      setProfileData(prevState => ({
+      setProfileData((prevState) => ({
         ...prevState,
-        ...data
+        ...data,
       }));
       setIsEditing(false);
       setError('');
     } catch (error) {
       console.error('Error updating profile:', error);
-      setError('Failed to update profile');
+      setError(error.message);
     } finally {
       setLoading(false);
     }
@@ -169,10 +166,7 @@ const Profile = () => {
 
   const renderStars = (rating) => {
     return [...Array(5)].map((_, index) => (
-      <i 
-        key={index} 
-        className={`fas fa-star ${index < rating ? 'filled' : ''}`}
-      ></i>
+      <i key={index} className={`fas fa-star ${index < rating ? 'filled' : ''}`}></i>
     ));
   };
 
@@ -202,10 +196,6 @@ const Profile = () => {
     }
   };
 
-  const toggleTheme = () => {
-    setIsDarkTheme(prev => !prev);
-  };
-
   return (
     <div className="profile-section">
       {error && (
@@ -232,23 +222,13 @@ const Profile = () => {
             </div>
             <div className="header-buttons">
               <button
-                className="theme-toggle"
-                onClick={toggleTheme}
-                title={isDarkTheme ? "Switch to Light Theme" : "Switch to Dark Theme"}
-              >
-                <i className={`fas fa-${isDarkTheme ? 'sun' : 'moon'}`}></i>
-              </button>
-              <button
                 className={`edit-button ${isEditing ? 'cancel' : ''}`}
                 onClick={() => setIsEditing(!isEditing)}
               >
                 <i className={`fas fa-${isEditing ? 'times' : 'edit'}`}></i>
                 {isEditing ? 'Cancel' : 'Edit Profile'}
               </button>
-              <button
-                className="edit-button logout"
-                onClick={handleLogout}
-              >
+              <button className="edit-button logout" onClick={handleLogout}>
                 <i className="fas fa-sign-out-alt"></i>
                 Logout
               </button>
@@ -256,6 +236,7 @@ const Profile = () => {
           </div>
 
           <div className="profile-content">
+            <LinkGoogle role="rider" />
             {isEditing ? (
               <form onSubmit={handleSubmit}>
                 <div className="form-section">
@@ -288,6 +269,9 @@ const Profile = () => {
                       type="tel"
                       id="phone"
                       name="phone"
+                      pattern="[0-9]{10}"
+                      inputMode="numeric"
+                      title="Enter exactly 10 digits"
                       value={editedData.phone}
                       onChange={handleChange}
                       required
@@ -406,7 +390,7 @@ const Profile = () => {
       {/* Rating Modal */}
       {showRatingModal && (
         <div className="modal-overlay" onClick={() => setShowRatingModal(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>Rating Details</h3>
               <button className="close-button" onClick={() => setShowRatingModal(false)}>
@@ -417,28 +401,46 @@ const Profile = () => {
               <div className="rating-summary">
                 <div className="overall-rating">
                   <h4>Overall Rating</h4>
-                  <div className="rating-stars">
-                    {renderStars(Math.round(profileData.rating))}
-                  </div>
+                  <div className="rating-stars">{renderStars(Math.round(profileData.rating))}</div>
                   <span className="rating-value">{profileData.rating}</span>
-                  <span className="rating-count">({profileData.ratingDetails.totalRatings} ratings)</span>
+                  <span className="rating-count">
+                    ({profileData.ratingDetails.totalRatings} ratings)
+                  </span>
                 </div>
                 <div className="rating-breakdown">
-                  {renderRatingBar(5, profileData.ratingDetails.fiveStar, profileData.ratingDetails.totalRatings)}
-                  {renderRatingBar(4, profileData.ratingDetails.fourStar, profileData.ratingDetails.totalRatings)}
-                  {renderRatingBar(3, profileData.ratingDetails.threeStar, profileData.ratingDetails.totalRatings)}
-                  {renderRatingBar(2, profileData.ratingDetails.twoStar, profileData.ratingDetails.totalRatings)}
-                  {renderRatingBar(1, profileData.ratingDetails.oneStar, profileData.ratingDetails.totalRatings)}
+                  {renderRatingBar(
+                    5,
+                    profileData.ratingDetails.fiveStar,
+                    profileData.ratingDetails.totalRatings,
+                  )}
+                  {renderRatingBar(
+                    4,
+                    profileData.ratingDetails.fourStar,
+                    profileData.ratingDetails.totalRatings,
+                  )}
+                  {renderRatingBar(
+                    3,
+                    profileData.ratingDetails.threeStar,
+                    profileData.ratingDetails.totalRatings,
+                  )}
+                  {renderRatingBar(
+                    2,
+                    profileData.ratingDetails.twoStar,
+                    profileData.ratingDetails.totalRatings,
+                  )}
+                  {renderRatingBar(
+                    1,
+                    profileData.ratingDetails.oneStar,
+                    profileData.ratingDetails.totalRatings,
+                  )}
                 </div>
               </div>
               <div className="recent-reviews">
                 <h4>Recent Reviews</h4>
-                {profileData.ratingDetails.recentReviews.map(review => (
+                {profileData.ratingDetails.recentReviews.map((review) => (
                   <div key={review.id} className="review-card">
                     <div className="review-header">
-                      <div className="review-rating">
-                        {renderStars(review.rating)}
-                      </div>
+                      <div className="review-rating">{renderStars(review.rating)}</div>
                       <span className="review-date">{review.date}</span>
                     </div>
                     <p className="review-comment">{review.comment}</p>
@@ -454,7 +456,7 @@ const Profile = () => {
       {/* Pickup History Modal */}
       {showPickupModal && (
         <div className="modal-overlay" onClick={() => setShowPickupModal(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>Pickup History</h3>
               <button className="close-button" onClick={() => setShowPickupModal(false)}>
@@ -481,7 +483,7 @@ const Profile = () => {
               <div className="recent-pickups">
                 <h4>Recent Pickups</h4>
                 <div className="pickup-list">
-                  {profileData.pickupHistory.recentPickups.map(pickup => (
+                  {profileData.pickupHistory.recentPickups.map((pickup) => (
                     <div key={pickup.id} className="pickup-card">
                       <div className="pickup-header">
                         <span className="pickup-id">#{pickup.id}</span>

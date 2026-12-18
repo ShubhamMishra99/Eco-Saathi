@@ -1,10 +1,6 @@
 import React, { useState } from 'react';
 import { usePickup } from '../../components/context/PickupContext';
-import {
-  RIDER_NEXT_STATUS,
-  getStatusMeta,
-  normalizeStatus,
-} from '../../config/api';
+import { RIDER_NEXT_STATUS, getStatusMeta, normalizeStatus } from '../../config/api';
 import PickupStatusTracker from '../../components/PickupStatusTracker/PickupStatusTracker';
 import './RiderOrders.css';
 
@@ -30,22 +26,18 @@ const RiderOrders = () => {
     setShowCompletionModal,
   } = usePickup();
 
-  const activeOrders = orders.filter((o) =>
-    ACTIVE_LIST.includes(normalizeStatus(o.status))
-  );
-  const completedOrders = orders.filter(
-    (o) => normalizeStatus(o.status) === 'COMPLETED'
-  );
+  const activeOrders = orders.filter((o) => ACTIVE_LIST.includes(normalizeStatus(o.status)));
+  const completedOrders = orders.filter((o) => normalizeStatus(o.status) === 'COMPLETED');
   const cancelledOrders = orders.filter((o) =>
-    ['CANCELLED', 'EXPIRED', 'REJECTED'].includes(normalizeStatus(o.status))
+    ['CANCELLED', 'EXPIRED', 'REJECTED'].includes(normalizeStatus(o.status)),
   );
 
   const displayedOrders =
     activeTab === 'assigned'
       ? activeOrders
       : activeTab === 'completed'
-      ? completedOrders
-      : cancelledOrders;
+        ? completedOrders
+        : cancelledOrders;
 
   const handleLifecycleAdvance = async (order) => {
     const status = normalizeStatus(order.status);
@@ -135,7 +127,9 @@ const RiderOrders = () => {
                     <button
                       className="accept-btn"
                       disabled={busy}
-                      onClick={() => handleAcceptPickup(pickup._id)}
+                      onClick={async () => {
+                        if (await handleAcceptPickup(pickup._id)) setActiveTab('assigned');
+                      }}
                     >
                       <i className="fas fa-check" /> Accept
                     </button>
@@ -190,13 +184,21 @@ const RiderOrders = () => {
                   </div>
                   <div className="detail-item">
                     <i className="fas fa-map-marker-alt" />
-                    <span>{order.address}</span>
+                    <a
+                      href={
+                        'https://www.google.com/maps/dir/?api=1&destination=' +
+                        encodeURIComponent(order.address)
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {order.address} &middot; Directions
+                    </a>
                   </div>
                   <div className="detail-item">
                     <i className="fas fa-calendar" />
                     <span>
-                      {new Date(order.preferredDate).toLocaleDateString()} •{' '}
-                      {order.preferredTime}
+                      {new Date(order.preferredDate).toLocaleDateString()} • {order.preferredTime}
                     </span>
                   </div>
                   <div className="detail-item">
