@@ -15,6 +15,7 @@ if (!process.env.JWT_SECRET) throw Error('Set JWT_SECRET before starting EcoSaat
 
 mongoose.set('transactionAsyncLocalStorage', true);
 const app = express();
+app.disable('x-powered-by');
 const server = http.createServer(app);
 
 const io = new Server(server, {
